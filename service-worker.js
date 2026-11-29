@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-rider-domain-0.2.8';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.2.9';
 const IS_RIDER_HOST = ['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
@@ -21,6 +21,12 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) if (key !== CACHE_NAME) await caches.delete(key);
     await self.clients.claim();
+    if (IS_RIDER_HOST) {
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clients) {
+        if (new URL(client.url).pathname === '/') client.navigate('/rider.html');
+      }
+    }
   })());
 });
 self.addEventListener('fetch', event => {
@@ -29,7 +35,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;
-  if (IS_RIDER_HOST && (url.pathname === '/' || url.pathname.endsWith('/index.html'))) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
+  if (IS_RIDER_HOST && (url.pathname === '/' || url.pathname.endsWith('/index.html'))) { event.respondWith(Response.redirect(new URL('/rider.html', self.location.origin).href, 302)); return; }
   if (url.pathname.endsWith('/rider.html') || url.pathname.endsWith('/rider.webmanifest') || url.pathname.endsWith('/src/rider-portal.js') || url.pathname.endsWith('/assets/speed-arrow-logo.svg')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
   event.respondWith((async () => {
     const cached = await caches.match(req);

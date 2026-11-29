@@ -1,11 +1,11 @@
-const CACHE_NAME = 'speed-arrow-master-0.2.1';
+const CACHE_NAME = 'speed-arrow-master-0.2.2';
 const APP_SHELL = [
   './', './index.html', './manifest.webmanifest', './src/styles.css', './src/app.js',
   './src/store.js', './src/domain.js', './src/smart-dispatch.js', './src/route-adapter.js',
   './src/route-diagnostics.js', './src/live-grouping.js', './src/notifications.js',
   './src/sync-outbox.js', './src/supabase-client.js', './src/push-client.js',
   './src/backend-contract.js', './src/grouping.js', './assets/icon-192.png',
-  './assets/icon-512.png', './assets/badge.svg'
+  './assets/icon-512.png', './assets/badge.svg', './rider.html', './src/rider-portal.js', './assets/speed-arrow-logo.svg'
 ];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -25,7 +25,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;
+  if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;\n  if (url.pathname.endsWith('/rider.html') || url.pathname.endsWith('/src/rider-portal.js') || url.pathname.endsWith('/assets/speed-arrow-logo.svg')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
   event.respondWith((async () => {
     const cached = await caches.match(req);
     if (cached) return cached;

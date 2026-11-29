@@ -202,9 +202,9 @@ function registerRiderOnline(){
   {name:"profilePhoto",label:"Foto de perfil",type:"file",accept:"image/jpeg,image/png,image/webp",required:true,help:"JPG, PNG o WEBP · máximo 5 MB",full:true}
  ],{},async f=>{
   if(f.legalName.trim().length<3)return "El nombre debe tener al menos 3 caracteres.";
-  if(f.phone.replace(/\\D/g,"").length<10)return "Captura un teléfono válido de al menos 10 dígitos.";
+  if(f.phone.replace(/\D/g,"").length<10)return "Captura un teléfono válido de al menos 10 dígitos.";
   if(f.password.length<8)return "La contraseña debe tener al menos 8 caracteres.";
-  if(!/^\\d{18}$/.test(String(f.clabe||"")))return "La CLABE debe contener exactamente 18 dígitos.";
+  if(!/^\d{18}$/.test(String(f.clabe||"")))return "La CLABE debe contener exactamente 18 dígitos.";
   if(!f.profilePhoto||!f.profilePhoto.size)return "Selecciona una foto de perfil.";
   if(!["image/jpeg","image/png","image/webp"].includes(f.profilePhoto.type)||f.profilePhoto.size>5*1024*1024)return "La foto debe ser JPG, PNG o WEBP y pesar máximo 5 MB.";
   if(f.modelYear&&(!Number.isInteger(Number(f.modelYear))||Number(f.modelYear)<1900||Number(f.modelYear)>new Date().getFullYear()+1))return "El año del vehículo no es válido.";

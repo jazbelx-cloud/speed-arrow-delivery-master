@@ -25,7 +25,8 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;\n  if (url.pathname.endsWith('/rider.html') || url.pathname.endsWith('/src/rider-portal.js') || url.pathname.endsWith('/assets/speed-arrow-logo.svg')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
+  if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;
+  if (url.pathname.endsWith('/rider.html') || url.pathname.endsWith('/src/rider-portal.js') || url.pathname.endsWith('/assets/speed-arrow-logo.svg')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
   event.respondWith((async () => {
     const cached = await caches.match(req);
     if (cached) return cached;

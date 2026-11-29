@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-rider-domain-0.3.1';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.3.2';
 const IS_RIDER_HOST = ['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
@@ -32,6 +32,9 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;
+  // Los módulos de la consola administrativa deben venir siempre de producción;
+  // no servir bundles JS antiguos desde Cache Storage.
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.html')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
   if (IS_RIDER_HOST && (url.pathname === '/' || url.pathname.endsWith('/index.html'))) { event.respondWith(fetch(new URL('/rider.html', self.location.origin), { cache: 'no-store' })); return; }
   if (url.pathname.endsWith('/rider.html') || url.pathname.endsWith('/rider.webmanifest') || url.pathname.endsWith('/src/rider-portal.js') || url.pathname.endsWith('/assets/speed-arrow-logo.svg')) { event.respondWith(fetch(req, { cache: 'no-store' })); return; }
   event.respondWith((async () => {

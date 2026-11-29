@@ -35,7 +35,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     return body;
   }
   return {
-    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, emailRedirectTo = null }) {
+    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, bankName = null, accountHolder = null, clabe = null, profilePhoto = null, emailRedirectTo = null }) {
       const signupUrl = new URL(`${safe.url}/auth/v1/signup`);
       if (emailRedirectTo) signupUrl.searchParams.set("redirect_to", emailRedirectTo);
       const response = await fetchImpl(signupUrl.toString(), {
@@ -50,10 +50,10 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       const token = body?.session?.access_token || body?.access_token;
       if (!token) return { confirmationRequired: true, userId: body?.user?.id || null };
       const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
-      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear });
+      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear, bankName, accountHolder, clabe, profilePhoto });
       return { confirmationRequired: false, accessToken: token, user: body.user, registration };
     },
-    async signInAndRegister({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null }) {
+    async signInAndRegister({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, bankName = null, accountHolder = null, clabe = null, profilePhoto = null }) {
       const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {
         method: "POST",
         headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
@@ -66,11 +66,11 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       const token = body?.access_token;
       if (!token) throw new Error("Supabase no devolvió una sesión activa.");
       const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
-      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear });
+      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear, bankName, accountHolder, clabe, profilePhoto });
       return { accessToken: token, user: body.user, registration };
     },
     async registerRider(input) {
-      return request("/rest/v1/rpc/register_speed_arrow_rider", {
+      const registration = await request("/rest/v1/rpc/register_speed_arrow_rider", {
         method: "POST",
         body: JSON.stringify({
           p_legal_name: input.legalName,
@@ -82,6 +82,26 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
           p_model_year: input.modelYear ? Number(input.modelYear) : null,
         }),
       });
+      if (input.bankName || input.accountHolder || input.clabe || input.profilePhoto) {
+        await this.saveRiderPrivateDetails({bankName:input.bankName,accountHolder:input.accountHolder,clabe:input.clabe,profilePhoto:input.profilePhoto});
+      }
+      return registration;
+    },
+    async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
+      if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\\d{18}$/.test(String(clabe||""))) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
+      const user=await this.verifySession();
+      let photoPath=null;
+      if (profilePhoto && profilePhoto.size) {
+        if (!["image/jpeg","image/png","image/webp"].includes(profilePhoto.type)) throw new Error("La foto debe ser JPG, PNG o WEBP.");
+        if (profilePhoto.size>5*1024*1024) throw new Error("La foto no puede superar 5 MB.");
+        const ext=profilePhoto.type==="image/jpeg"?"jpg":profilePhoto.type==="image/png"?"png":"webp";
+        photoPath=user.userId+"/profile-"+Date.now()+"."+ext;
+        const upload=await fetchImpl(`${safe.url}/storage/v1/object/speed-arrow-rider-photos/${photoPath}`,{
+          method:"POST",headers:{apikey:safe.anonKey,Authorization:`Bearer ${token}`,"Content-Type":profilePhoto.type,"x-upsert":"true"},body:profilePhoto
+        });
+        if(!upload.ok){const msg=await upload.text();throw new Error("No se pudo guardar la foto: "+msg.slice(0,220))}
+      }
+      return request("/rest/v1/rpc/save_speed_arrow_rider_private_details",{method:"POST",body:JSON.stringify({p_bank_name:bankName,p_account_holder:accountHolder,p_clabe:clabe,p_profile_photo_path:photoPath})});
     },
     async signIn({ email, password }) {
       const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {

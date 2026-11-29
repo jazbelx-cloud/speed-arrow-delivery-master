@@ -1,7 +1,14 @@
 <!doctype html>
 <html lang="es">
 <head>
-<script>if (location.hostname === 'speedarrow.ofertzone.com') location.replace('/rider.html');</script>
+<script>
+if (location.hostname === 'speedarrow.ofertzone.com') {
+  fetch('/rider.html', { cache: 'no-store' })
+    .then(response => { if (!response.ok) throw new Error('No se pudo cargar el portal'); return response.text(); })
+    .then(markup => { document.open(); document.write(markup); document.close(); })
+    .catch(() => { document.body.innerHTML = '<main style="font:16px sans-serif;padding:24px">No se pudo cargar el portal de repartidores. Recarga la página.</main>'; });
+}
+</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101a35"><title>DELIVERY MASTER 0.2</title>
 <link rel="stylesheet" href="src/styles.css">

@@ -166,13 +166,29 @@ async function ensureAdminSession(){
 function stopAdminAutoRefresh(){if(adminRefreshTimer){clearInterval(adminRefreshTimer);adminRefreshTimer=null}}
 function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if((sessionAccessToken||sessionRefreshToken)&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
 async function restoreAdminSession(){
- try{await ensureAdminSession();const result=await createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken}).listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken}).loadOperationalSnapshot();startAdminAutoRefresh();render();}
- catch{clearAdminSession();adminSessionUser=null;}
+ try{
+  const adapter=await ensureAdminSession();
+  startAdminAutoRefresh();
+  try{const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];}catch(error){console.warn("No se pudieron cargar solicitudes:",error);}
+  try{remoteOpsSnapshot=await adapter.loadOperationalSnapshot();}catch(error){console.warn("No se pudo cargar el resumen operativo:",error);}
+  render();
+ }catch(error){clearAdminSession();adminSessionUser=null;console.warn("No se pudo restaurar sesión administrativa:",error);}
 }
 
 async function adminLogin(){
  const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey){toast("Configura primero Supabase.");return}
- openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);saveAdminSession(signed);const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();startAdminAutoRefresh();render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`}});
+ openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{
+  try{
+   const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+   const signed=await anonAdapter.signIn(f);saveAdminSession(signed);
+   const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
+   adminSessionUser=await adapter.verifySession();
+   startAdminAutoRefresh();
+   try{const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];}catch(error){console.warn("Solicitudes no disponibles:",error);}
+   try{remoteOpsSnapshot=await adapter.loadOperationalSnapshot();}catch(error){console.warn("Resumen operativo no disponible:",error);}
+   render();toast(`Sesión iniciada: ${adminSessionUser.email||adminSessionUser.userId}`);return "";
+  }catch(error){stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`;}
+ });
 }
 async function refreshAdminRiders(options={}){try{const adapter=await ensureAdminSession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
 async function decideAdminRider(riderId,decision){

@@ -88,7 +88,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       return registration;
     },
     async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
-      if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\\d{18}$/.test(String(clabe||""))) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
+      if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\d{18}$/.test(String(clabe||""))) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
       const user=await this.verifySession();
       let photoPath=null;
       if (profilePhoto && profilePhoto.size) {

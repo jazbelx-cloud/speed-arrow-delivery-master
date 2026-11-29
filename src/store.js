@@ -1,6 +1,6 @@
 const KEY="jazbelx_delivery_master_02";
 const seed={
-  meta:{version:"0.2",seeded:true},
+  meta:{version:"0.2",seeded:true,supabasePublicConfig:{url:"https://vznwhugakgeqxruhjldn.supabase.co",anonKey:"sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"}},
   orders:[
     {id:"SA-2601",merchantId:"COM-001",customer:"María G.",phone:"",origin:"Rice Box Centro",destination:"Centro, Ciudad Obregón",notes:"",amount:185,status:"preparing",riderId:"",createdAt:"2026-11-28T12:42:00.000Z"},
     {id:"SA-2602",merchantId:"COM-002",customer:"Carlos R.",phone:"",origin:"Ja&Be Norte",destination:"Norte, Ciudad Obregón",notes:"",amount:240,status:"assigned",riderId:"RD-002",createdAt:"2026-11-28T12:38:00.000Z"},
@@ -33,7 +33,7 @@ function clone(x){return JSON.parse(JSON.stringify(x))}
 export function load(){
   try{
     const raw=localStorage.getItem(KEY);
-    if(raw){state=JSON.parse(raw);if(!Array.isArray(state.notifications))state.notifications=[];if(!Array.isArray(state.syncOutbox))state.syncOutbox=[];if(!Array.isArray(state.dispatchPlans))state.dispatchPlans=[];return state}
+    if(raw){state=JSON.parse(raw);state.meta=state.meta||{};if(!state.meta.supabasePublicConfig?.url||!state.meta.supabasePublicConfig?.anonKey)state.meta.supabasePublicConfig={url:"https://vznwhugakgeqxruhjldn.supabase.co",anonKey:"sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"};if(!Array.isArray(state.notifications))state.notifications=[];if(!Array.isArray(state.syncOutbox))state.syncOutbox=[];if(!Array.isArray(state.dispatchPlans))state.dispatchPlans=[];return state}
   }catch(e){console.warn("No se pudo leer almacenamiento local",e)}
   state=clone(seed);save();return state;
 }

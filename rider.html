@@ -1,3 +1,14 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101a35"><title>SPEED ARROW · Portal del repartidor</title><link rel="stylesheet" href="src/styles.css"><link rel="manifest" href="manifest.webmanifest"></head>
-<body><main style="max-width:760px;margin:0 auto;padding:18px"><header style="position:static;border-radius:16px;margin-bottom:18px"><div class="brand"><div class="mark">SA</div><div><strong>SPEED ARROW</strong><small>PORTAL DEL REPARTIDOR</small></div></div></header><div id="riderPortal" class="content"><div class="panel"><h2>Portal exclusivo del repartidor</h2><p>Verificando acceso…</p></div></div><div id="toast" role="status"></div></main><script type="module" src="src/rider-portal.js"></script></body></html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071a38"><title>SPEED ARROW · Portal del repartidor</title><link rel="stylesheet" href="src/styles.css"><link rel="manifest" href="manifest.webmanifest"><style>
+.rider-brand{background:#071a38;border-radius:18px;overflow:hidden;margin-bottom:18px;box-shadow:0 8px 24px #071a3820}
+.rider-brand img{display:block;width:100%;height:auto;max-height:210px;object-fit:contain}
+.rider-card{background:#fff;border:1px solid #e5eaf1;border-radius:18px;padding:22px;box-shadow:0 5px 18px #13264a08}
+.rider-greeting h2{font-size:25px;margin:0 0 7px;color:#19243a}.rider-greeting p{font-size:14px;color:#8290a4;margin:0 0 20px}
+.rider-status{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.connect-btn{display:block;width:100%;border:0;border-radius:12px;padding:17px 14px;background:linear-gradient(110deg,#0878ed,#10b8df);color:white;font-weight:900;font-size:17px;letter-spacing:1px;box-shadow:0 5px 14px #0878ed35;cursor:pointer}
+.connect-btn.is-online{background:linear-gradient(110deg,#d94b43,#a92735);box-shadow:0 5px 14px #a9273530}
+.connect-btn:disabled{opacity:.55;cursor:not-allowed}.availability-help{text-align:center;color:#8290a4;font-size:12px;margin:10px 0 18px}
+.rider-card h3{font-size:15px;margin:22px 0 8px}
+@media(max-width:520px){.rider-card{padding:16px}.rider-greeting h2{font-size:22px}.connect-btn{font-size:16px;padding:16px}}
+</style></head>
+<body><main style="max-width:760px;margin:0 auto;padding:18px"><header class="rider-brand"><img src="assets/speed-arrow-logo.svg" alt="SPEED ARROW · Logística profesional"></header><div id="riderPortal" class="content"><div class="panel"><h2>Portal exclusivo del repartidor</h2><p>Verificando acceso…</p></div></div><div id="toast" role="status"></div></main><script type="module" src="src/rider-portal.js"></script></body></html>

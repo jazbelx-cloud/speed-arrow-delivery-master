@@ -153,6 +153,12 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       snapshot.fetchedAt = new Date().toISOString();
       return snapshot;
     },
+    async setRiderOperationalStatus({riderId,action,reason=null}) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(riderId||""))) throw new Error("ID de repartidor no válido.");
+      if (!["suspend","reactivate"].includes(action)) throw new Error("Acción administrativa no válida.");
+      if (action==="suspend" && !String(reason||"").trim()) throw new Error("El motivo de suspensión es obligatorio.");
+      return request("/rest/v1/rpc/admin_set_rider_operational_status",{method:"POST",body:JSON.stringify({p_rider_id:riderId,p_action:action,p_reason:reason})});
+    },
     async verifySession() {
       const user = await request("/auth/v1/user");
       if (!user?.id) throw new Error("Supabase no devolvió un usuario autenticado.");

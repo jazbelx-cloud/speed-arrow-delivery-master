@@ -124,6 +124,18 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if (decision === "reject" && !String(reason || "").trim()) throw new Error("El motivo del rechazo es obligatorio.");
       return request("/rest/v1/rpc/admin_review_rider_application", { method: "POST", body: JSON.stringify({ p_rider_id: riderId, p_decision: decision, p_reason: reason }) });
     },
+    async loadOperationalSnapshot() {
+      const paths = {
+        riders: "/rest/v1/riders?select=id,legal_name,phone,onboarding_status,availability_status,created_at&order=created_at.desc&limit=100",
+        vehicles: "/rest/v1/vehicles?select=id,rider_id,vehicle_type,status,route_enabled&order=created_at.desc&limit=100",
+        orders: "/rest/v1/delivery_orders?select=id,order_code,status,assigned_rider_id,requested_at,updated_at&order=requested_at.desc&limit=100",
+        routes: "/rest/v1/delivery_routes?select=id,route_code,status,rider_id,total_orders,updated_at&order=created_at.desc&limit=100",
+        offers: "/rest/v1/delivery_assignment_offers?select=id,order_id,rider_id,offer_status,expires_at,offered_at&order=offered_at.desc&limit=100",
+        candidateQueue: "/rest/v1/delivery_assignment_candidate_queue?select=id,order_id,rider_id,position,candidate_status,updated_at&order=updated_at.desc&limit=100"
+      };
+      const entries = await Promise.all(Object.entries(paths).map(async ([key,path]) => [key, await request(path)]));
+      return { ...Object.fromEntries(entries), fetchedAt: new Date().toISOString() };
+    },
     async verifySession() {
       const user = await request("/auth/v1/user");
       if (!user?.id) throw new Error("Supabase no devolvió un usuario autenticado.");

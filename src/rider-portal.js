@@ -1,10 +1,11 @@
 import {createDeliverySupabaseAdapter} from "./supabase-client.js";
 const SUPABASE_URL="https://vznwhugakgeqxruhjldn.supabase.co";
+const SUPABASE_PUBLIC_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ";
 const STORE_KEY="jazbelx_delivery_master_02";
 const root=document.querySelector("#riderPortal");
 let accessToken="",adapter=null,profile=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function config(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}").meta?.supabasePublicConfig||{}}catch{return {}}}
+function config(){try{const saved=JSON.parse(localStorage.getItem(STORE_KEY)||"{}").meta?.supabasePublicConfig||{};return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY,...saved}}catch{return {}}}
 function notice(t){root.innerHTML='<div class="panel"><h2>SPEED ARROW</h2><p>'+esc(t)+'</p></div>'}
 function form(title,desc,fields,submit){root.innerHTML='<div class="panel"><h2>'+title+'</h2><p class="muted">'+desc+'</p><form id="riderForm">'+fields.map(f=>'<div class="form-field"><label>'+f.label+'</label>'+(f.options?'<select class="field" name="'+f.name+'">'+f.options.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select>':'<input class="field" name="'+f.name+'" '+(f.type?'type="'+f.type+'"':'')+' '+(f.required?'required':'')+' '+(f.min?'min="'+f.min+'"':'')+' '+(f.max?'max="'+f.max+'"':'')+' />')+'</div>').join('')+'<button class="btn" type="submit">Continuar</button><p id="formError" class="muted"></p></form></div>';document.querySelector("#riderForm").addEventListener("submit",async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));try{await submit(data)}catch(err){document.querySelector("#formError").textContent=err.message}})}
 async function request(path,opts={}){const c=config();const r=await fetch(c.url+path,{...opts,headers:{apikey:c.anonKey,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",...(opts.headers||{})}});const t=await r.text();let j={};try{j=t?JSON.parse(t):{}}catch{}if(!r.ok)throw new Error(j.message||j.msg||j.error_description||"Error HTTP "+r.status);return j}

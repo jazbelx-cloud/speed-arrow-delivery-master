@@ -1,4 +1,4 @@
-import {load,db,update,exportData,importData,resetDemo} from "./store.js";
+import {load,db,update,exportData,importData,resetDemo} from "./store.js?v=20261129-admin-fix-1";
 import {statuses,canTransition,nextStatuses,nextId,addActivity,riderForOrder,availableRiders,reassignRejectedOrder,validateOrder} from "./domain.js";
 import {recommendDispatch} from "./smart-dispatch.js";
 import {createOsrmRouteProvider} from "./route-adapter.js";
@@ -6,7 +6,7 @@ import {runRouteDiagnostic} from "./route-diagnostics.js";
 import {evaluateLiveGrouping} from "./live-grouping.js";
 import {markAllNotificationsRead,unreadNotificationCount,notificationForAssignment,notificationForRejection,notificationForOrderStatus,notificationForRiderResponse} from "./notifications.js";
 import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents,recordSyncFailure} from "./sync-outbox.js";
-import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
+import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js?v=20261129-admin-fix-1";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
 let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",sessionRefreshToken="",sessionExpiresAt=null,remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;

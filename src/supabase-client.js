@@ -143,7 +143,6 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
         vehicles: "/rest/v1/vehicles?select=id,rider_id,vehicle_type,status,route_enabled&order=created_at.desc&limit=100",
         orders: "/rest/v1/delivery_orders?select=id,order_code,status,assigned_rider_id,requested_at,updated_at&order=requested_at.desc&limit=100",
         routes: "/rest/v1/delivery_routes?select=id,route_code,status,rider_id,total_orders,updated_at&order=created_at.desc&limit=100",
-        offers: "/rest/v1/delivery_assignment_offers?select=id,order_id,rider_id,offer_status,expires_at,offered_at&order=offered_at.desc&limit=100"
       };
       const results = await Promise.all(Object.entries(paths).map(async ([key,path]) => {
         try { return [key, await request(path), null]; }

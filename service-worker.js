@@ -1,0 +1,62 @@
+const CACHE_NAME = 'speed-arrow-master-0.2.1';
+const APP_SHELL = [
+  './', './index.html', './manifest.webmanifest', './src/styles.css', './src/app.js',
+  './src/store.js', './src/domain.js', './src/smart-dispatch.js', './src/route-adapter.js',
+  './src/route-diagnostics.js', './src/live-grouping.js', './src/notifications.js',
+  './src/sync-outbox.js', './src/supabase-client.js', './src/push-client.js',
+  './src/backend-contract.js', './src/grouping.js', './assets/icon-192.png',
+  './assets/icon-512.png', './assets/badge.svg'
+];
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_SHELL);
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key !== CACHE_NAME) await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/rest/v1/') || url.pathname.includes('/auth/v1/') || url.pathname.includes('/functions/v1/')) return;
+  event.respondWith((async () => {
+    const cached = await caches.match(req);
+    if (cached) return cached;
+    try {
+      const response = await fetch(req);
+      if (response.ok && response.type === 'basic') {
+        const cache = await caches.open(CACHE_NAME);
+        cache.put(req, response.clone());
+      }
+      return response;
+    } catch {
+      return (await caches.match('./index.html')) || new Response('Sin conexión', { status: 503 });
+    }
+  })());
+});
+self.addEventListener('push', event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data?.text() ?? '' }; }
+  event.waitUntil(self.registration.showNotification(payload.title || 'SPEED ARROW', {
+    body: payload.body || 'Tienes una actualización de despacho.',
+    data: payload.data || {}, tag: payload.data?.offerId || payload.data?.orderId || 'speed-arrow-update',
+    renotify: false, icon: './assets/icon-192.png', badge: './assets/badge.svg'
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL('./', self.location.href).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find(client => client.url.startsWith(target));
+    if (existing) { await existing.focus(); existing.postMessage({ type: 'DELIVERY_NOTIFICATION_CLICK', data: event.notification.data || {} }); }
+    else await self.clients.openWindow(target);
+  })());
+});

@@ -1,0 +1,142 @@
+const API_VERSION = "jazbelx.delivery.supabase-adapter.v1";
+
+export function normalizeSupabaseConfig(input) {
+  const url = String(input?.url || "").trim().replace(/\/$/, "");
+  const anonKey = String(input?.anonKey || "").trim();
+  let parsed;
+  try { parsed = new URL(url); } catch { throw new Error("La URL del proyecto Supabase no es válida."); }
+  if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") throw new Error("Supabase debe usar HTTPS fuera de localhost.");
+  if (!/^[A-Za-z0-9._-]{20,}$/.test(anonKey)) throw new Error("La clave anon/public no parece válida.");
+  if (/service_role|secret/i.test(anonKey)) throw new Error("No introduzcas una clave service_role o secreta en el navegador.");
+  return { url, anonKey, adapterVersion: API_VERSION };
+}
+
+export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl = fetch }) {
+  const safe = normalizeSupabaseConfig(config);
+  const token = String(accessToken || "").trim();
+  if (!token || token.length < 30) throw new Error("Falta un token de sesión válido. El token no se guardará en el dispositivo.");
+  async function request(path, options = {}) {
+    const response = await fetchImpl(`${safe.url}${path}`, {
+      ...options,
+      headers: {
+        apikey: safe.anonKey,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+    const raw = await response.text();
+    let body = null;
+    try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
+    if (!response.ok) {
+      const message = body?.msg || body?.message || body?.error_description || body?.error || `HTTP ${response.status}`;
+      throw new Error(`${message} (${response.status})`);
+    }
+    return body;
+  }
+  return {
+    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null }) {
+      const response = await fetchImpl(`${safe.url}/auth/v1/signup`, {
+        method: "POST",
+        headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, data: { display_name: legalName, phone } }),
+      });
+      const raw = await response.text();
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
+      if (!response.ok) throw new Error(body?.msg || body?.message || body?.error_description || body?.error || `Registro de cuenta HTTP ${response.status}`);
+      const token = body?.session?.access_token || body?.access_token;
+      if (!token) return { confirmationRequired: true, userId: body?.user?.id || null };
+      const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
+      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear });
+      return { confirmationRequired: false, accessToken: token, user: body.user, registration };
+    },
+    async signInAndRegister({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null }) {
+      const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const raw = await response.text();
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
+      if (!response.ok) throw new Error(body?.msg || body?.message || body?.error_description || body?.error || `Inicio de sesión HTTP ${response.status}`);
+      const token = body?.access_token;
+      if (!token) throw new Error("Supabase no devolvió una sesión activa.");
+      const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
+      const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear });
+      return { accessToken: token, user: body.user, registration };
+    },
+    async registerRider(input) {
+      return request("/rest/v1/rpc/register_speed_arrow_rider", {
+        method: "POST",
+        body: JSON.stringify({
+          p_legal_name: input.legalName,
+          p_phone: input.phone,
+          p_vehicle_type: input.vehicleType,
+          p_registration_number: input.registrationNumber || null,
+          p_make: input.make || null,
+          p_model: input.model || null,
+          p_model_year: input.modelYear ? Number(input.modelYear) : null,
+        }),
+      });
+    },
+    async signIn({ email, password }) {
+      const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {
+        method: "POST", headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const raw = await response.text(); let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
+      if (!response.ok) throw new Error(body?.msg || body?.message || body?.error_description || body?.error || `Inicio de sesión HTTP ${response.status}`);
+      if (!body?.access_token) throw new Error("Supabase no devolvió un token de sesión.");
+      return { accessToken: body.access_token, user: body.user || null };
+    },
+    async listRiderApplications(status = "all") {
+      if (!["all","applicant","under_review","approved","rejected","suspended"].includes(status)) throw new Error("Filtro de solicitudes no válido.");
+      return request("/rest/v1/rpc/admin_list_rider_applications", { method: "POST", body: JSON.stringify({ p_status: status }) });
+    },
+    async reviewRiderApplication({ riderId, decision, reason = null }) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(riderId || ""))) throw new Error("ID de solicitud no válido.");
+      if (!["approve","reject"].includes(decision)) throw new Error("Decisión no válida.");
+      if (decision === "reject" && !String(reason || "").trim()) throw new Error("El motivo del rechazo es obligatorio.");
+      return request("/rest/v1/rpc/admin_review_rider_application", { method: "POST", body: JSON.stringify({ p_rider_id: riderId, p_decision: decision, p_reason: reason }) });
+    },
+    async verifySession() {
+      const user = await request("/auth/v1/user");
+      if (!user?.id) throw new Error("Supabase no devolvió un usuario autenticado.");
+      return { userId: user.id, email: user.email || null };
+    },
+    async ingestEvents(batch) {
+      if (batch?.schema !== "jazbelx.delivery.sync-batch.v1" || !Array.isArray(batch.events) || !batch.events.length || batch.events.length > 100) {
+        throw new Error("El lote de sincronización no cumple el contrato permitido (1–100 eventos).");
+      }
+      return request("/functions/v1/delivery-sync-ingest", { method: "POST", body: JSON.stringify(batch) });
+    },
+    async queueCandidates({ orderId, candidates }) {
+      if (!orderId || typeof orderId !== "string" || !Array.isArray(candidates) || candidates.length < 1 || candidates.length > 20) {
+        throw new Error("La cola remota requiere un pedido y entre 1 y 20 candidatos.");
+      }
+      return request("/functions/v1/delivery-offer-queue", { method: "POST", body: JSON.stringify({ orderId, candidates }) });
+    },
+    async createOffer({ offerId, orderId, riderId, ttlSeconds = 45 }) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(offerId || ""))) {
+        throw new Error("La oferta requiere un UUID válido.");
+      }
+      if (!orderId || !riderId) throw new Error("Faltan el pedido o el repartidor de la oferta.");
+      return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "create", offerId, orderId, riderId, ttlSeconds }) });
+    },
+    async listMyPendingOffers() {
+      return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "inbox" }) });
+    },
+    async monitorOrderOffers(orderId) {
+      if (!orderId || typeof orderId !== "string" || orderId.length > 120) throw new Error("ID de pedido remoto no válido.");
+      return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "monitor", orderId }) });
+    },
+    async respondToOffer({ offerId, response, reason = "" }) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(offerId || ""))) throw new Error("UUID de oferta no válido.");
+      if (!["accept", "reject"].includes(response)) throw new Error("La respuesta debe ser accept o reject.");
+      return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: response, offerId, reason: String(reason).slice(0, 500) }) });
+    },
+  };
+}

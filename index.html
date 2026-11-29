@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101a35"><title>DELIVERY MASTER 0.2</title>
+<link rel="stylesheet" href="src/styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+<div class="shell">
+<aside id="sidebar">
+  <div class="brand"><div class="mark">SA</div><div><strong>SPEED ARROW</strong><small>DELIVERY MASTER <b>0.2</b></small></div></div>
+  <div class="nav-label">OPERACIÓN</div>
+  <nav id="nav">
+    <button data-view="overview" class="active"><span>⌂</span> Resumen</button>
+    <button data-view="orders"><span>▤</span> Pedidos <i id="orderCount">0</i></button>
+    <button data-view="dispatch"><span>⌖</span> Despacho</button>
+    <button data-view="riders"><span>♙</span> Repartidores</button>
+    <button data-view="riderInbox"><span>▣</span> App del repartidor</button>
+    <button data-view="merchants"><span>▦</span> Comercios</button>
+    <button data-view="vehicles"><span>▰</span> Vehículos</button>
+    <div class="nav-label sub">SISTEMA</div>
+    <button data-view="activity"><span>◷</span> Actividad</button>
+    <button data-view="notifications"><span>♢</span> Notificaciones <i id="notificationCount">0</i></button>
+    <button data-view="sync"><span>⇄</span> Sincronización</button>
+    <button data-view="settings"><span>⚙</span> Datos y respaldo</button>
+  </nav>
+  <div class="side-bottom"><span class="dot"></span> Modo híbrido<small>Datos locales + registro remoto autenticado</small></div>
+</aside>
+<main>
+<header><button id="menuBtn" class="menu">☰</button><div><small>JAZBELX DELIVERY NETWORK / MASTER</small><h1 id="pageTitle">Resumen operativo</h1></div><div class="header-right"><span class="local-tag">MODO HÍBRIDO</span><div class="avatar">OP</div></div></header>
+<div id="app" class="content"></div>
+<footer>DELIVERY MASTER 0.2 · Registro remoto disponible al configurar Supabase</footer>
+</main>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" role="status"></div>
+<script>if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) { window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(err => console.warn("No se pudo activar el modo PWA:", err))); }</script>
+<script type="module" src="src/app.js"></script>
+</body></html>

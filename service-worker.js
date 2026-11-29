@@ -1,5 +1,5 @@
-const CACHE_NAME = 'speed-arrow-master-0.2.7';
-const IS_RIDER_HOST = self.location.hostname === 'repartidores.ofertzone.com';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.2.8';
+const IS_RIDER_HOST = ['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
   : [

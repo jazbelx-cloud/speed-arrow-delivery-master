@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-master-0.2.3';
+const CACHE_NAME = 'speed-arrow-master-0.2.4';
 const APP_SHELL = [
   './', './index.html', './manifest.webmanifest', './src/styles.css', './src/app.js',
   './src/store.js', './src/domain.js', './src/smart-dispatch.js', './src/route-adapter.js',

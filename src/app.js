@@ -143,8 +143,8 @@ function dispatch(){
 function serverRidersView(){
  const s=remoteOpsSnapshot||{},items=s.riders||[],vehicles=s.vehicles||[];
  const vehicleFor=r=>vehicles.find(v=>v.rider_id===r.id);
- const rows=items.map(r=>{const v=vehicleFor(r);return row([esc(r.legal_name||"—"),esc(r.phone||"—"),pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber"),pill(r.availability_status||"—",statusClass(r.availability_status)),esc(v?(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type):"Sin vehículo")]);});
- return `<div class="panel"><div class="record-head"><div><h3>Directorio real · Supabase</h3><p class="muted">Servidor · ${items.length} perfiles · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>${table(["Repartidor","Teléfono","Registro","Disponibilidad","Vehículo"],rows)}<p class="muted">La aprobación y revisión de solicitudes se realiza en el módulo autenticado superior. La edición y suspensión directa se habilitarán mediante operaciones administrativas auditadas.</p></div>`;
+ const rows=items.map(r=>{const v=vehicleFor(r);const action=r.onboarding_status==="approved"?`<button class="btn secondary small" data-action="admin-rider-status" data-id="${r.id}" data-status="suspend">Suspender</button>`:r.onboarding_status==="suspended"?`<button class="btn small" data-action="admin-rider-status" data-id="${r.id}" data-status="reactivate">Reactivar</button>`:"—";return row([esc(r.legal_name||"—"),esc(r.phone||"—"),pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber"),pill(r.availability_status||"—",statusClass(r.availability_status)),esc(v?(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type):"Sin vehículo"),action]);});
+ return `<div class="panel"><div class="record-head"><div><h3>Directorio real · Supabase</h3><p class="muted">Servidor · ${items.length} perfiles · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>${table(["Repartidor","Teléfono","Registro","Disponibilidad","Vehículo","Acción"],rows)}<p class="muted">La aprobación y revisión de solicitudes se realiza en el módulo autenticado superior. La edición y suspensión directa se habilitarán mediante operaciones administrativas auditadas.</p></div>`;
 }
 function riders(){
  const d=db();
@@ -210,6 +210,27 @@ async function adminLogin(){
  });
 }
 async function refreshAdminRiders(options={}){try{const adapter=await ensureAdminSession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
+async function adminSetRiderOperationalStatus(riderId,action,reason=null){
+ try{
+  const adapter=await ensureAdminSession();
+  await adapter.setRiderOperationalStatus({riderId,action,reason});
+  toast(action==="suspend"?"Repartidor suspendido en el servidor.":"Repartidor reactivado; permanece desconectado.");
+  await refreshAdminRiders();
+ }catch(error){toast(`No se pudo completar la operación: ${error.message||error}`)}
+}
+async function requestAdminRiderStatus(riderId,action){
+ if(action==="suspend"){
+  openModal("Suspender repartidor","Se desconectará y sus vehículos quedarán fuera de servicio. No se permite si tiene pedidos o rutas activos.",[{name:"reason",label:"Motivo de suspensión",textarea:true,required:true,full:true}],{},async f=>{
+   if(!String(f.reason||"").trim())return "Indica el motivo de la suspensión.";
+   await adminSetRiderOperationalStatus(riderId,"suspend",f.reason.trim());return "";
+  });
+  return;
+ }
+ if(action==="reactivate"){
+  if(!confirm("¿Solicitar la reactivación? El servidor volverá a validar documentos, seguro e inspecciones. Si todo está correcto, quedará aprobado pero desconectado."))return;
+  await adminSetRiderOperationalStatus(riderId,"reactivate");
+ }
+}
 async function decideAdminRider(riderId,decision){
  const execute=async reason=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.reviewRiderApplication({riderId,decision,reason});toast(decision==="approve"?"Solicitud aprobada; vehículo habilitado en servidor.":"Solicitud rechazada y motivo auditado en servidor.");await refreshAdminRiders();return result}catch(error){toast(`El servidor no confirmó la decisión: ${error.message||error}`)}};
  if(decision==="approve"){if(!confirm("¿Aprobar esta solicitud y habilitar su vehículo para rutas?"))return;await execute(null);return}
@@ -503,6 +524,7 @@ function handleAction(a){
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-logout":stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
+ case "admin-rider-status":requestAdminRiderStatus(id,a.dataset.status);break;
  case "new-rider":editRider();break;
  case "edit-rider":editRider(db().riders.find(r=>r.id===id));break;
  case "toggle-rider":update(s=>{const r=s.riders.find(x=>x.id===id);r.active=!r.active;if(!r.active)r.status="offline";addActivity(s,`Repartidor ${id} ${r.active?"activado":"suspendido"}`,r.name)});render();toast("Estado del repartidor actualizado.");break;

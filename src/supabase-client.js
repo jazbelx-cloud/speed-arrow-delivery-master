@@ -128,6 +128,12 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if (!orderId || !riderId) throw new Error("Faltan el pedido o el repartidor de la oferta.");
       return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "create", offerId, orderId, riderId, ttlSeconds }) });
     },
+    async setRiderAvailability(status) {
+      if (!["available", "offline"].includes(status)) throw new Error("Disponibilidad no válida.");
+      return request("/functions/v1/delivery-assignment-offer", {
+        method: "POST", body: JSON.stringify({ action: "availability", status }),
+      });
+    },
     async listMyPendingOffers() {
       return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "inbox" }) });
     },

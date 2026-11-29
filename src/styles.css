@@ -20,3 +20,17 @@ footer{text-align:center;color:#a1aaba;font-size:9px;padding:13px;border-top:1px
 @media(max-width:650px){aside{position:fixed;z-index:8;left:-260px;top:0;bottom:0;width:248px;transition:left .2s}aside.open{left:0}.menu{display:block}header{height:72px;padding:0 13px}header small{font-size:7px}h1{font-size:16px}.content{padding:17px 12px}.stats{gap:8px}.stat{padding:12px}.stat strong{font-size:22px}.intro{align-items:flex-start}.intro .btn{max-width:135px;line-height:1.3}.cards{grid-template-columns:1fr}.toolbar .field{max-width:none;flex:1;min-width:100%}.toolbar select{flex:1}.form-grid{grid-template-columns:1fr}.form-field.full{grid-column:auto}.local-tag{font-size:7px;padding:7px}.header-right{gap:7px}}
 .notification-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.notification-unread{border-left:3px solid #e6a22b;padding-left:10px}.notification-read{opacity:.78}
 .remote-monitor{margin-top:12px;padding:12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--surface-soft,#f8fafc);font-size:.9rem}.remote-monitor p{margin:5px 0;overflow-wrap:anywhere}.remote-monitor small{display:block;margin-top:7px}
+
+/* Directorio de repartidores: tarjetas fluidas para móvil y escritorio */
+.rider-admin-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin:12px 0 15px}
+.rider-admin-card{min-width:0;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fff}
+.rider-admin-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.rider-admin-top h4{font-size:12px;margin:0 0 5px;overflow-wrap:anywhere}
+.rider-admin-top p{font-size:11px;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.rider-admin-details{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.rider-admin-details>div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.rider-admin-details small{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.rider-admin-details strong{font-size:10px;color:#35425a;overflow-wrap:anywhere}
+.rider-admin-card .record-actions{margin-top:13px}
+.rider-admin-card .btn{min-height:36px}
+@media(max-width:650px){.rider-admin-list{grid-template-columns:1fr}.rider-admin-card{padding:12px}.rider-admin-top h4{font-size:13px}}

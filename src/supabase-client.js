@@ -35,8 +35,10 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     return body;
   }
   return {
-    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null }) {
-      const response = await fetchImpl(`${safe.url}/auth/v1/signup`, {
+    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, emailRedirectTo = null }) {
+      const signupUrl = new URL(`${safe.url}/auth/v1/signup`);
+      if (emailRedirectTo) signupUrl.searchParams.set("redirect_to", emailRedirectTo);
+      const response = await fetchImpl(signupUrl.toString(), {
         method: "POST",
         headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, data: { display_name: legalName, phone } }),

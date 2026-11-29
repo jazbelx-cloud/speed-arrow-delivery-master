@@ -188,7 +188,7 @@ function settings(){
 function registerRiderOnline(){
  const cfg=db().meta?.supabasePublicConfig;
  if(!cfg?.url||!cfg?.anonKey){toast("Configura primero URL y clave pública de Supabase en Datos y respaldo.");currentView="settings";render();return}
- openModal("Solicitud de alta · SPEED ARROW","Crea una cuenta con correo y contraseña. El perfil y vehículo se guardarán en Supabase con estado pendiente de aprobación.",[
+ openModal("Solicitud de alta · SPEED ARROW","Completa tus datos personales, vehículo, cuenta para recibir pagos y foto de perfil. La CLABE se almacena en un registro privado.",[
   {name:"legalName",label:"Nombre completo",required:true,full:true},
   {name:"phone",label:"Teléfono",required:true},
   {name:"email",label:"Correo electrónico",type:"email",required:true},
@@ -196,17 +196,22 @@ function registerRiderOnline(){
   {name:"vehicleType",label:"Vehículo",required:true,options:[{value:"motorcycle",label:"Motocicleta"},{value:"car",label:"Automóvil"},{value:"bicycle",label:"Bicicleta"}]},
   {name:"registrationNumber",label:"Placa / identificación (opcional)"},
   {name:"make",label:"Marca (opcional)"},{name:"model",label:"Modelo (opcional)"},
-  {name:"modelYear",label:"Año (opcional)",type:"number",min:1900}
+  {name:"modelYear",label:"Año (opcional)",type:"number",min:1900},
+  {name:"bankName",label:"Banco",required:true},{name:"accountHolder",label:"Titular de la cuenta",required:true,full:true},
+  {name:"clabe",label:"CLABE interbancaria (18 dígitos)",required:true},
+  {name:"profilePhoto",label:"Foto de perfil",type:"file",accept:"image/jpeg,image/png,image/webp",required:true,help:"JPG, PNG o WEBP · máximo 5 MB",full:true}
  ],{},async f=>{
   if(f.legalName.trim().length<3)return "El nombre debe tener al menos 3 caracteres.";
-  if(f.phone.replace(/\D/g,"").length<10)return "Captura un teléfono válido de al menos 10 dígitos.";
+  if(f.phone.replace(/\\D/g,"").length<10)return "Captura un teléfono válido de al menos 10 dígitos.";
   if(f.password.length<8)return "La contraseña debe tener al menos 8 caracteres.";
+  if(!/^\\d{18}$/.test(String(f.clabe||"")))return "La CLABE debe contener exactamente 18 dígitos.";
+  if(!f.profilePhoto||!f.profilePhoto.size)return "Selecciona una foto de perfil.";
+  if(!["image/jpeg","image/png","image/webp"].includes(f.profilePhoto.type)||f.profilePhoto.size>5*1024*1024)return "La foto debe ser JPG, PNG o WEBP y pesar máximo 5 MB.";
   if(f.modelYear&&(!Number.isInteger(Number(f.modelYear))||Number(f.modelYear)<1900||Number(f.modelYear)>new Date().getFullYear()+1))return "El año del vehículo no es válido.";
   try{
    const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000",fetchImpl:fetch});
-   // Account creation is public; the registration RPC is called only after Supabase returns an authenticated session.
-   const result=await adapter.signUpRiderAccount({...f,emailRedirectTo:`${window.location.origin}/rider.html`});
-   if(result.confirmationRequired)return "La cuenta fue creada, pero Supabase exige confirmar el correo antes de emitir una sesión. Desactiva la confirmación de correo en Auth para permitir el alta inmediata, o confirma el correo y vuelve a iniciar sesión.";
+   const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:`${window.location.origin}/rider.html`});
+   if(result.confirmationRequired)return "La cuenta fue creada, pero Supabase no emitió sesión porque exige confirmar el correo. Después de confirmar e iniciar sesión en el portal del repartidor, completa los datos bancarios y la foto desde Cuenta.";
    sessionAccessToken=result.accessToken;
    addActivity(db(),"Solicitud remota de repartidor registrada",`${f.legalName} · ${f.vehicleType} · ${result.registration?.rider_id||"registro confirmado"}`);
    toast("Solicitud enviada a SPEED ARROW. Queda pendiente de aprobación.");
@@ -244,7 +249,7 @@ async function connectAndSync(){
 }
 
 function openModal(title,subtitle,fields,values={},onSave){
- modalRoot.innerHTML=`<div class="modal-backdrop"><form class="modal" id="dataForm"><h2>${title}</h2><p>${subtitle}</p><div class="form-grid">${fields.map(f=>`<div class="form-field ${f.full?"full":""}"><label for="${f.name}">${f.label}</label>${f.options?`<select id="${f.name}" name="${f.name}" ${f.required?"required":""}>${f.options.map(o=>`<option value="${esc(o.value)}" ${String(values[f.name]??f.value??"")===String(o.value)?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`:f.textarea?`<textarea id="${f.name}" name="${f.name}" rows="3" ${f.required?"required":""}>${esc(values[f.name]??"")}</textarea>`:`<input id="${f.name}" name="${f.name}" type="${f.type||"text"}" value="${esc(values[f.name]??"")}" ${f.required?"required":""} ${f.min!==undefined?`min="${f.min}"`:""} ${f.type==="number"?`step="any"`:""}>`}</div>`).join("")}</div><div class="modal-actions"><button type="button" class="btn secondary" id="cancelModal">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form></div>`;
+ modalRoot.innerHTML=`<div class="modal-backdrop"><form class="modal" id="dataForm"><h2>${title}</h2><p>${subtitle}</p><div class="form-grid">${fields.map(f=>`<div class="form-field ${f.full?"full":""}"><label for="${f.name}">${f.label}</label>${f.options?`<select id="${f.name}" name="${f.name}" ${f.required?"required":""}>${f.options.map(o=>`<option value="${esc(o.value)}" ${String(values[f.name]??f.value??"")===String(o.value)?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`:f.textarea?`<textarea id="${f.name}" name="${f.name}" rows="3" ${f.required?"required":""}>${esc(values[f.name]??"")}</textarea>`:f.type==="file"?`<input id="${f.name}" name="${f.name}" type="file" accept="${f.accept||""}" ${f.required?"required":""}>${f.help?`<small class="muted">${esc(f.help)}</small>`:""}`:`<input id="${f.name}" name="${f.name}" type="${f.type||"text"}" value="${esc(values[f.name]??"")}" ${f.required?"required":""} ${f.min!==undefined?`min="${f.min}"`:""} ${f.type==="number"?`step="any"`:""}>`}</div>`).join("")}</div><div class="modal-actions"><button type="button" class="btn secondary" id="cancelModal">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form></div>`;
  modalRoot.querySelector("#cancelModal").onclick=()=>modalRoot.innerHTML="";
  modalRoot.querySelector(".modal-backdrop").addEventListener("click",e=>{if(e.target.classList.contains("modal-backdrop"))modalRoot.innerHTML=""});
  modalRoot.querySelector("#dataForm").onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());const err=await onSave(data);if(err){toast(err);return}if(modalRoot.innerHTML){modalRoot.innerHTML="";render();toast("Cambios guardados en este dispositivo.")}};

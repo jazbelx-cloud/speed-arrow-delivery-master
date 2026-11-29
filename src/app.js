@@ -205,7 +205,7 @@ function registerRiderOnline(){
   try{
    const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000",fetchImpl:fetch});
    // Account creation is public; the registration RPC is called only after Supabase returns an authenticated session.
-   const result=await adapter.signUpRiderAccount({...f,emailRedirectTo:`${window.location.origin}/`});
+   const result=await adapter.signUpRiderAccount({...f,emailRedirectTo:`${window.location.origin}/rider.html`});
    if(result.confirmationRequired)return "La cuenta fue creada, pero Supabase exige confirmar el correo antes de emitir una sesión. Desactiva la confirmación de correo en Auth para permitir el alta inmediata, o confirma el correo y vuelve a iniciar sesión.";
    sessionAccessToken=result.accessToken;
    addActivity(db(),"Solicitud remota de repartidor registrada",`${f.legalName} · ${f.vehicleType} · ${result.registration?.rider_id||"registro confirmado"}`);

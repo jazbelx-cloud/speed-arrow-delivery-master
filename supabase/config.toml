@@ -1,0 +1,20 @@
+[functions.delivery-sync-ingest]
+verify_jwt = true
+
+[functions.delivery-dispatch-command]
+verify_jwt = true
+
+[functions.delivery-next-candidates]
+verify_jwt = true
+
+[functions.delivery-assignment-offer]
+verify_jwt = true
+
+[functions.delivery-push-subscription]
+verify_jwt = true
+
+[functions.delivery-dispatch-worker]
+verify_jwt = false
+
+[functions.delivery-offer-queue]
+verify_jwt = true

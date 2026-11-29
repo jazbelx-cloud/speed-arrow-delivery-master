@@ -2,22 +2,6 @@
   "rewrites": [
     {
       "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "repartidores.ofertzone.com"
-        }
-      ],
-      "destination": "/rider.html"
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "speedarrow.ofertzone.com"
-        }
-      ],
       "destination": "/rider.html"
     }
   ]

@@ -9,7 +9,7 @@ import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
+let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",sessionRefreshToken="",sessionExpiresAt=null,remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -138,13 +138,43 @@ function adminRiderReviewPanel(){
  const rows=remoteRiderApplications.map(r=>`<div class="record"><div class="record-head"><div><h3>${esc(r.legal_name||"Sin nombre")}</h3><p>${esc(r.phone||"Sin teléfono")} · ${esc(r.rider_id)}</p><small class="muted">${r.created_at?new Date(r.created_at).toLocaleString("es-MX"):"Fecha no disponible"}</small></div>${pill(r.onboarding_status||"desconocido",r.onboarding_status==="approved"?"green":r.onboarding_status==="rejected"?"red":"amber")}</div><div class="activity-item">${(r.vehicles||[]).map(v=>`<p><b>${esc(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type)}</b> · ${esc([v.make,v.model,v.model_year].filter(Boolean).join(" ")||"Sin marca/modelo")} · ${esc(v.registration_number||"Sin placa")} · ${esc(v.status||"")}</p>`).join("")||"Sin vehículo asociado"}</div>${["applicant","under_review"].includes(r.onboarding_status)?`<div class="record-actions"><button class="btn" data-action="review-rider" data-id="${esc(r.rider_id)}" data-decision="approve">Aprobar y habilitar vehículo</button><button class="btn danger" data-action="review-rider" data-id="${esc(r.rider_id)}" data-decision="reject">Rechazar solicitud</button></div>`:""}</div>`).join("");
  return `<div class="panel"><div class="record-head"><div><h3>Revisión administrativa · Supabase</h3><p class="muted">Solo platform_owner / platform_admin pueden consultar y resolver solicitudes. El permiso lo valida el servidor, no la interfaz.</p></div>${adminSessionUser?pill("Sesión verificada","green"):pill("Sin sesión admin","amber")}</div>${!cfg.url||!cfg.anonKey?`<div class="record-actions"><p class="muted">La conexión pública de Supabase todavía no está configurada en este navegador.</p><button class="btn" data-action="supabase-config">Configurar conexión Supabase</button></div>`:!sessionAccessToken?`<button class="btn" data-action="admin-login">Iniciar sesión de propietario</button>`:`<div class="record-actions"><span class="muted">${esc(adminSessionUser?.email||"Sesión autenticada")}</span><span class="muted">Actualización automática cada 15 s</span><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button><button class="btn secondary small" data-action="admin-logout">Cerrar sesión</button></div><div class="form-field" style="max-width:260px;margin:14px 0"><label for="riderApplicationFilter">Filtrar solicitudes</label><select id="riderApplicationFilter">${filterOptions}</select></div><p class="muted">${remoteRiderApplications.length} solicitudes cargadas en este navegador.</p>${rows||'<div class="empty">No hay solicitudes en este filtro. Pulsa Actualizar solicitudes.</div>'}`}</div>`;
 }
+const ADMIN_SESSION_KEY="speed_arrow_admin_session_v1";
+function saveAdminSession(signed){
+ sessionAccessToken=signed.accessToken;sessionRefreshToken=signed.refreshToken||sessionRefreshToken;sessionExpiresAt=signed.expiresAt||null;
+ try{sessionStorage.setItem(ADMIN_SESSION_KEY,JSON.stringify({refreshToken:sessionRefreshToken,expiresAt:sessionExpiresAt}));}catch{}
+}
+function clearAdminSession(){
+ sessionAccessToken="";sessionRefreshToken="";sessionExpiresAt=null;
+ try{sessionStorage.removeItem(ADMIN_SESSION_KEY);}catch{}
+}
+async function ensureAdminSession(){
+ const cfg=db().meta?.supabasePublicConfig;
+ if(!sessionAccessToken){
+  let saved=null;try{saved=JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY)||"null")}catch{}
+  if(!saved?.refreshToken)throw new Error("La sesión terminó. Inicia sesión nuevamente.");
+  sessionRefreshToken=saved.refreshToken;sessionExpiresAt=saved.expiresAt||null;
+  const temp=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+  const renewed=await temp.refreshSession(sessionRefreshToken);saveAdminSession(renewed);
+ }
+ if(sessionExpiresAt && sessionExpiresAt<=Math.floor(Date.now()/1000)+60){
+  const temp=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+  const renewed=await temp.refreshSession(sessionRefreshToken);saveAdminSession(renewed);
+ }
+ const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
+ adminSessionUser=await adapter.verifySession();return adapter;
+}
 function stopAdminAutoRefresh(){if(adminRefreshTimer){clearInterval(adminRefreshTimer);adminRefreshTimer=null}}
-function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if(sessionAccessToken&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
+function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if((sessionAccessToken||sessionRefreshToken)&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
+async function restoreAdminSession(){
+ try{await ensureAdminSession();const result=await createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken}).listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken}).loadOperationalSnapshot();startAdminAutoRefresh();render();}
+ catch{clearAdminSession();adminSessionUser=null;}
+}
+
 async function adminLogin(){
  const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey){toast("Configura primero Supabase.");return}
- openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);sessionAccessToken=signed.accessToken;const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();startAdminAutoRefresh();render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`}});
+ openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);saveAdminSession(signed);const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();startAdminAutoRefresh();render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`}});
 }
-async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
+async function refreshAdminRiders(options={}){try{const adapter=await ensureAdminSession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
 async function decideAdminRider(riderId,decision){
  const execute=async reason=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.reviewRiderApplication({riderId,decision,reason});toast(decision==="approve"?"Solicitud aprobada; vehículo habilitado en servidor.":"Solicitud rechazada y motivo auditado en servidor.");await refreshAdminRiders();return result}catch(error){toast(`El servidor no confirmó la decisión: ${error.message||error}`)}};
  if(decision==="approve"){if(!confirm("¿Aprobar esta solicitud y habilitar su vehículo para rutas?"))return;await execute(null);return}
@@ -429,7 +459,7 @@ function handleAction(a){
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
- case "admin-logout":stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
+ case "admin-logout":stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "new-rider":editRider();break;
  case "edit-rider":editRider(db().riders.find(r=>r.id===id));break;
@@ -451,3 +481,4 @@ app.addEventListener("input",e=>{if(e.target.id==="orderSearch"||e.target.id==="
 app.addEventListener("change",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders();if(e.target.id==="riderProfile"){selectedRiderId=e.target.value;render()}if(e.target.id==="riderApplicationFilter"){riderApplicationFilter=e.target.value;refreshAdminRiders()}});
 function filterOrders(){const q=(document.querySelector("#orderSearch")?.value||"").toLowerCase(),f=document.querySelector("#orderFilter")?.value||"";const rows=db().orders.filter(o=>{const m=db().merchants.find(x=>x.id===o.merchantId)?.name||"";return(!f||o.status===f)&&[o.id,o.customer,m,o.destination].some(x=>String(x).toLowerCase().includes(q))});const list=document.querySelector("#orderList");if(list)list.innerHTML=orderCards(rows)}
 render();
+restoreAdminSession();

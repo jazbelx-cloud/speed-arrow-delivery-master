@@ -112,7 +112,18 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
       if (!response.ok) throw new Error(body?.msg || body?.message || body?.error_description || body?.error || `Inicio de sesión HTTP ${response.status}`);
       if (!body?.access_token) throw new Error("Supabase no devolvió un token de sesión.");
-      return { accessToken: body.access_token, user: body.user || null };
+      return { accessToken: body.access_token, refreshToken: body.refresh_token || null, expiresAt: body.expires_at || (body.expires_in ? Math.floor(Date.now()/1000)+Number(body.expires_in) : null), user: body.user || null };
+    },
+    async refreshSession(refreshToken) {
+      const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: String(refreshToken || "") }),
+      });
+      const raw = await response.text(); let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = { message: raw.slice(0, 300) }; }
+      if (!response.ok || !body?.access_token || !body?.refresh_token) throw new Error(body?.msg || body?.message || body?.error_description || "No se pudo renovar la sesión de Supabase.");
+      return { accessToken: body.access_token, refreshToken: body.refresh_token, expiresAt: body.expires_at || (body.expires_in ? Math.floor(Date.now()/1000)+Number(body.expires_in) : null), user: body.user || null };
     },
     async listRiderApplications(status = "all") {
       if (!["all","applicant","under_review","approved","rejected","suspended"].includes(status)) throw new Error("Filtro de solicitudes no válido.");

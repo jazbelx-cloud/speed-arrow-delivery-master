@@ -1,4 +1,4 @@
-import {load,db,update,exportData,importData,resetDemo} from "./store.js?v=20261129-rider-admin-actions-1";
+import {load,db,update,exportData,importData,resetDemo} from "./store.js";
 import {statuses,canTransition,nextStatuses,nextId,addActivity,riderForOrder,availableRiders,reassignRejectedOrder,validateOrder} from "./domain.js";
 import {recommendDispatch} from "./smart-dispatch.js";
 import {createOsrmRouteProvider} from "./route-adapter.js";
@@ -6,11 +6,10 @@ import {runRouteDiagnostic} from "./route-diagnostics.js";
 import {evaluateLiveGrouping} from "./live-grouping.js";
 import {markAllNotificationsRead,unreadNotificationCount,notificationForAssignment,notificationForRejection,notificationForOrderStatus,notificationForRiderResponse} from "./notifications.js";
 import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents,recordSyncFailure} from "./sync-outbox.js";
-import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js?v=20261129-rider-admin-actions-1";
-import {mountAdminMap} from "./live-map.js?v=20261130-mapbox-2";
+import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",sessionRefreshToken="",sessionExpiresAt=null,remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
+let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -24,24 +23,11 @@ function merchantsOptions(selected=""){return db().merchants.map(m=>`<option val
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");
 }
-
-async function refreshAdminLiveMap(){
- const el=document.getElementById("saAdminMap");if(!el)return;
- const cfg=db().meta?.supabasePublicConfig;
- if(!cfg?.url||!cfg?.anonKey||!sessionAccessToken){el.innerHTML='<div class="sa-map-fallback">Inicia sesión para consultar el mapa operativo.</div>';return}
- try{
-  const response=await fetch(cfg.url+"/functions/v1/rider-location",{headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken}});
-  const body=await response.json();if(!response.ok)throw new Error(body.error||"No se pudieron consultar ubicaciones");
-  await mountAdminMap({locations:body.locations||[],orders:remoteOpsSnapshot?.orders||[]});
-  const count=document.getElementById("saAdminMapCount");if(count)count.textContent=(body.locations||[]).length+" repartidor(es) con ubicación reciente · consulta "+new Date(body.fetchedAt).toLocaleTimeString("es-MX");
- }catch(error){el.innerHTML='<div class="sa-map-fallback">Mapa pendiente de configurar: '+esc(error.message||error)+'</div>'}
-}
-
 function remoteOperationsPanel(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Centro operativo · datos reales</h3><p class="muted">Inicia sesión como administrador para consultar los registros reales de Supabase.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
  const s=remoteOpsSnapshot||{},riders=s.riders||[],orders=s.orders||[],routes=s.routes||[],offers=s.offers||[];
@@ -49,27 +35,15 @@ function remoteOperationsPanel(){
  const availableRiders=riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available");
  const orderRows=orders.slice(0,6).map(o=>row([esc(o.order_code||o.id),pill(o.status||"—",statusClass(o.status)),esc(o.assigned_rider_id||"Sin asignar"),o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—"]));
  const riderRows=riders.slice(0,6).map(r=>row([esc(r.legal_name||"Sin nombre"),pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber"),pill(r.availability_status||"—",statusClass(r.availability_status)),esc(r.phone||"—")]));
- return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="panel sa-admin-map-panel"><div class="record-head"><div><h3>Mapa en vivo · repartidores</h3><p id="saAdminMapCount" class="muted">Consultando ubicaciones recientes…</p></div><span class="pill green">GPS</span></div><div id="saAdminMap" class="sa-map"></div><p class="muted">Solo se muestran ubicaciones recibidas en los últimos 120 segundos.</p></div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
+ return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
 }
 function overview(){
  const d=db(),active=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length,avail=d.riders.filter(r=>r.active&&r.status==="available").length,rev=d.orders.filter(o=>o.status==="delivered").reduce((a,o)=>a+Number(o.amount),0);
  return `${remoteOperationsPanel()}${intro("Vista general","Indicadores calculados con los datos guardados en este dispositivo.")}<div class="notice"><strong>ALMACENAMIENTO LOCAL</strong>Los cambios se guardan en este navegador. No están sincronizados con otros dispositivos ni con un servidor.</div><div class="stats">${[["Pedidos activos",active,"No entregados ni cancelados"],["Repartidores disponibles",avail,"Con perfil activo"],["Comercios registrados",d.merchants.length,"En este dispositivo"],["Importe entregado",money(rev),"Suma de pedidos entregados"]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong><em>${x[2]}</em></div>`).join("")}</div><div class="grid"><div class="panel"><h3>Estados de pedidos</h3>${Object.entries(statuses).filter(([k])=>d.orders.some(o=>o.status===k)).map(([k,v])=>`<div class="activity-item">${v} <b style="float:right">${d.orders.filter(o=>o.status===k).length}</b></div>`).join("")||'<div class="empty">Aún no hay pedidos.</div>'}</div><div class="panel"><h3>Actividad reciente</h3>${d.activity.slice(0,5).map(a=>`<div class="activity-item"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><time>${new Date(a.at).toLocaleString("es-MX")}</time></div>`).join("")||'<div class="empty">Todavía no hay movimientos.</div>'}</div></div>`;
 }
-function serverOrdersView(){
- const s=remoteOpsSnapshot||{},items=s.orders||[];
- const labels={requested:"Solicitado",pending:"Pendiente",accepted:"Aceptado",preparing:"En preparación",ready:"Listo",assigned:"Asignado",picked_up:"Recolectado",on_route:"En camino",delivered:"Entregado",completed:"Completado",cancelled:"Cancelado"};
- const rows=items.map(o=>{
-  const pickup=typeof o.pickup_address==="object"?[o.pickup_address?.address,o.pickup_address?.city].filter(Boolean).join(", "):String(o.pickup_address||"—");
-  const delivery=typeof o.delivery_address==="object"?[o.delivery_address?.address,o.delivery_address?.city].filter(Boolean).join(", "):String(o.delivery_address||"—");
-  const amount=o.price_total_cents!=null?money(Number(o.price_total_cents)/100):"Por cotizar";
-  return row([esc(o.order_code||o.id),pill(labels[o.status]||o.status,statusClass(o.status)),esc(o.recipient_name||"—"),esc(o.recipient_phone||"—"),esc(pickup||"—"),esc(delivery||"—"),amount,o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—"]);
- });
- return `<div class="panel"><div class="record-head"><div><h3>Pedidos reales · Supabase</h3><p class="muted">Fuente: servidor · solo lectura · ${items.length} registros</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>${table(["Folio","Estado","Destinatario","Teléfono","Origen","Destino","Importe","Solicitado"],rows)}<p class="muted">Los pedidos se consultan desde la base de datos. Las acciones de cambio de estado y asignación se habilitarán después de conectar sus operaciones seguras del servidor.</p></div>`;
-}
 function orders(){
- if(sessionAccessToken&&adminSessionUser)return `${intro("Gestión de pedidos","Consulta los pedidos reales registrados en SPEED ARROW.")}${serverOrdersView()}`;
  const d=db();
- return `${intro("Gestión de pedidos","Crea pedidos, consulta sus datos y controla sus estados.","new-order","Nuevo pedido")}<div class="notice"><strong>MODO LOCAL</strong>Estos pedidos pertenecen únicamente a este navegador; inicia sesión para consultar los registros del servidor.</div><div class="toolbar"><input id="orderSearch" class="field" placeholder="Buscar ID, cliente o comercio"><select id="orderFilter"><option value="">Todos los estados</option>${Object.entries(statuses).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div><div id="orderList">${orderCards(d.orders)}</div>`;
+ return `${intro("Gestión de pedidos","Crea pedidos, consulta sus datos y controla sus estados.","new-order","Nuevo pedido")}<div class="toolbar"><input id="orderSearch" class="field" placeholder="Buscar ID, cliente o comercio"><select id="orderFilter"><option value="">Todos los estados</option>${Object.entries(statuses).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div><div id="orderList">${orderCards(d.orders)}</div>`;
 }
 function orderCards(items){
  if(!items.length)return '<div class="panel empty">No hay pedidos que coincidan con la búsqueda.</div>';
@@ -144,143 +118,33 @@ async function publishRemoteSequence(planId){
  });
 }
 
-function serverDispatchView(){
- const s=remoteOpsSnapshot||{},orders=s.orders||[],riders=s.riders||[],vehicles=s.vehicles||[],routes=s.routes||[];
- const eligible=orders.filter(o=>["pending","scheduled","searching_rider"].includes(o.status)&&!o.assigned_rider_id);
- const active=orders.filter(o=>["searching_rider","assigned","accepted","at_pickup","picked_up","in_transit","at_delivery"].includes(o.status));
- const cards=eligible.map(o=>{
-  const pickup=typeof o.pickup_address==="object"?[o.pickup_address?.address,o.pickup_address?.city].filter(Boolean).join(", "):String(o.pickup_address||"");
-  const destination=typeof o.delivery_address==="object"?[o.delivery_address?.address,o.delivery_address?.city].filter(Boolean).join(", "):String(o.delivery_address||"");
-  const busy=o.status==="searching_rider";
-  return `<article class="dispatch-order-card"><div class="dispatch-order-head"><div><strong>${esc(o.order_code||o.id)}</strong><p>${esc(o.recipient_name||"Destinatario sin nombre")} · ${esc(o.recipient_phone||"Sin teléfono")}</p></div>${pill(o.status==="searching_rider"?"Buscando repartidor":o.status==="scheduled"?"Programado":"Pendiente",busy?"amber":"gray")}</div><div class="dispatch-order-address"><div><small>Origen</small><span>${esc(pickup||"No especificado")}</span></div><div><small>Destino</small><span>${esc(destination||"No especificado")}</span></div></div><div class="dispatch-order-foot"><small>${o.scheduled_at?"Programado: "+new Date(o.scheduled_at).toLocaleString("es-MX"):"Listo para despacho"}</small><button class="btn ${busy?"secondary":""} small" data-action="admin-start-dispatch" data-id="${o.id}">${busy?"Continuar búsqueda":"Buscar repartidor"}</button></div></article>`;
- }).join("");
- const activeRows=active.map(o=>row([esc(o.order_code||o.id),pill(o.status,statusClass(o.status)),esc(riders.find(r=>r.id===o.assigned_rider_id)?.legal_name||"Sin asignar"),esc(vehicles.find(v=>v.id===o.assigned_vehicle_id)?.registration_number||"Sin vehículo"),`<button class="btn secondary small" data-action="admin-monitor-dispatch" data-id="${o.id}">Ver ofertas</button>`]));
- return `<div class="panel"><div class="record-head"><div><h3>Centro de despacho · Supabase</h3><p class="muted">Pedidos pendientes: ${eligible.length} · operaciones validadas por servidor</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div><div class="stats">${[[ "Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length ],["Disponibles",riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available").length],["Vehículos activos",vehicles.filter(v=>v.status==="active"&&v.route_enabled).length],["Rutas activas",routes.filter(r=>!["completed","cancelled"].includes(r.status)).length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><h4>Pedidos listos para asignación</h4><div class="dispatch-order-list">${cards||'<div class="empty">No hay pedidos pendientes de asignación.</div>'}</div><h4>Pedidos en operación</h4>${table(["Pedido","Estado","Repartidor","Vehículo","Seguimiento"],activeRows)}<p class="muted">Al iniciar la búsqueda, Supabase construye la cola con repartidores aprobados y vehículos elegibles. Se envía una oferta al repartidor; la asignación definitiva ocurre cuando este la acepta. No se asigna directamente desde el panel.</p></div>`;
-}
 function dispatch(){
- if(sessionAccessToken&&adminSessionUser)return `${intro("Centro de despacho","Supervisa la cola real de pedidos y la capacidad de la flota.")}${serverDispatchView()}`;
- return `${intro("Centro de despacho","Inicia sesión para consultar la cola de despacho real.")}<div class="notice"><strong>MODO LOCAL</strong>Las recomendaciones y secuencias de esta vista son demostraciones locales y no despachan pedidos reales. Inicia sesión para consultar el servidor.</div>`;
-}
-function serverRidersView(){
- const s=remoteOpsSnapshot||{},items=s.riders||[],vehicles=s.vehicles||[];
- const vehicleFor=r=>vehicles.find(v=>v.rider_id===r.id);
- const cards=items.map(r=>{
-  const v=vehicleFor(r);
-  const action=r.onboarding_status==="approved"?`<button class="btn secondary small" data-action="admin-rider-status" data-id="${r.id}" data-status="suspend">Suspender</button>`:r.onboarding_status==="suspended"?`<button class="btn small" data-action="admin-rider-status" data-id="${r.id}" data-status="reactivate">Reactivar</button>`:"";
-  return `<article class="rider-admin-card"><div class="rider-admin-top"><div><h4>${esc(r.legal_name||"Sin nombre")}</h4><p>${esc(r.phone||"Sin teléfono")}</p></div>${pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber")}</div><div class="rider-admin-details"><div><small>Disponibilidad</small>${pill(r.availability_status||"—",statusClass(r.availability_status))}</div><div><small>Vehículo</small><strong>${esc(v?(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type):"Sin vehículo")}</strong></div></div><div class="record-actions">${action}</div></article>`;
- }).join("");
- return `<div class="panel"><div class="record-head"><div><h3>Directorio real · Supabase</h3><p class="muted">Servidor · ${items.length} perfil${items.length===1?"":"es"} · consulta y acciones auditadas</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div><div class="rider-admin-list">${cards||'<div class="empty">No hay repartidores registrados.</div>'}</div><p class="muted">La aprobación y revisión de solicitudes se realiza en el módulo autenticado superior. Desde este directorio puedes suspender o reactivar perfiles mediante operaciones verificadas y auditadas por el servidor.</p></div>`;
+ const d=db(),queue=d.orders.filter(o=>["ready","assigned","picked_up","on_route"].includes(o.status));
+ const engine=recommendDispatch(d);
+ const pairs=groupingReadiness(d);
+ const routeConfig=d.meta?.routeProvider||{};
+ const routePanel=`<div class="panel"><h3>Proveedor de rutas</h3><p class="muted">Configura un endpoint OSRM o compatible. Puedes ejecutar una prueba real de conectividad con un pedido, un comercio y un repartidor que tengan coordenadas verificadas. La prueba no asigna pedidos.</p><div class="kv"><div>Endpoint<b>${routeConfig.baseUrl?esc(routeConfig.baseUrl):"No configurado"}</b></div><div>Perfil<b>${esc(routeConfig.profile||"driving")}</b></div><div>Demora máxima estimada<b>${Number(routeConfig.maxExistingOrderDelaySeconds??300)} s</b></div></div><div class="record-actions"><button class="btn secondary small" data-action="route-config">Configurar proveedor</button><button class="btn small" data-action="route-test">Probar conexión real</button></div></div>`;
+ const groupingPanel=`<div class="panel"><h3>Evaluación de agrupaciones · ${pairs.length} combinaciones posibles</h3><p class="muted">Evalúa pares con rutas del proveedor configurado. Cada resultado es una propuesta; la asignación requiere aprobación expresa.</p>${pairs.length?pairs.slice(0,12).map(({a,b,missing,riders})=>{const key=`${a.id}::${b.id}`;const result=groupingResults.get(key);return `<div class="activity-item"><strong>${esc(a.id)} + ${esc(b.id)}</strong><p>${esc(a.customer)} · ${esc(a.destination)} / ${esc(b.customer)} · ${esc(b.destination)}</p>${missing.length?`${pill("Datos pendientes","amber")}<p class="muted">Bloqueos: ${missing.map(esc).join(" · ")}</p>`:riders.map(r=>`<button class="btn secondary small" data-action="evaluate-group" data-a="${esc(a.id)}" data-b="${esc(b.id)}" data-rider="${esc(r.id)}">Evaluar con ${esc(r.name)}</button>`).join(" ")}${result?`<div class="activity-item">${pill(result.accepted?"Propuesta viable":"No viable",result.accepted?"green":"red")}<p>${esc(result.reason||`${(result.metrics.addedDistanceMeters/1000).toFixed(2)} km adicionales · ${Math.round(result.metrics.addedDurationSeconds/60)} min adicionales · demora estimada ${Math.round(result.metrics.maxExistingOrderDelaySeconds/60)} min`)}</p>${result.accepted?`<button class="btn small" data-action="approve-group" data-a="${esc(a.id)}" data-b="${esc(b.id)}" data-rider="${esc(result.riderId)}">Aprobar y asignar ambos</button>`:""}</div>`:""}</div>`}).join(""):'<div class="empty">Se necesitan al menos dos pedidos en estado Listo y sin asignar.</div>'}${pairs.length>12?`<p class="muted">Se muestran las primeras 12 de ${pairs.length} combinaciones.</p>`:""}</div>`;
+ const suggestions=engine.recommendations.map(x=>`<div class="activity-item"><strong>${esc(x.orderId)} · ${esc(x.destination)}</strong>${x.recommendation?`<p>Recomendación: <b>${esc(x.recommendation.riderName)}</b> · ${esc(x.recommendation.vehicleType)} · ${x.recommendation.activeLoad}/2 pedidos activos</p><p class="muted">Criterio: ${esc(x.basis)}</p>`:`<p>${esc(x.basis)}</p>`}</div>`).join("");
+ return `${intro("Centro de despacho","Supervisa la cola y consulta recomendaciones preliminares del motor inteligente.")}<div class="notice"><strong>MOTOR INTELIGENTE · NIVEL 1</strong>Analiza carga activa y elegibilidad para recomendar. No asigna automáticamente ni simula GPS, distancias o tiempos de llegada.</div>${routePanel}${groupingPanel}${candidateSequencePanel(d)}<div class="panel"><h3>Recomendaciones · ${engine.recommendations.length} pedidos listos sin asignar</h3>${suggestions||'<div class="empty">No hay pedidos listos pendientes de asignación.</div>'}<div class="muted" style="margin-top:12px">Limitaciones: ${engine.limitations.map(esc).join(' ')}</div></div><div class="panel"><h3>Cola de despacho · ${queue.length} pedidos</h3>${queue.length?queue.map(o=>`<div class="activity-item"><strong>${esc(o.id)} · ${esc(o.customer)}</strong><p>${esc(o.destination)} · ${pill(statuses[o.status],statusClass(o.status))}</p><p>Repartidor: ${esc(riderForOrder(d,o))}</p><div class="record-actions">${o.status==="ready"&&!o.riderId?`<button class="btn small" data-action="prepare-sequence" data-id="${o.id}">Preparar secuencia verificada</button>`:""}${o.status==="ready"||o.status==="assigned"?`<button class="btn secondary small" data-action="assign-order" data-id="${o.id}">${o.riderId?"Cambiar repartidor":"Asignar manualmente"}</button>`:""}${o.status==="assigned"&&o.riderId?`<button class="btn secondary small" data-action="rider-reject" data-id="${o.id}">Registrar rechazo y reasignar</button>`:""}${nextStatuses(o.status).length?`<button class="btn secondary small" data-action="advance-order" data-id="${o.id}">Avanzar estado</button>`:""}</div></div>`).join(""):'<div class="empty">No hay pedidos en cola de despacho.</div>'}</div><div class="panel"><h3>Disponibilidad de repartidores</h3>${d.riders.map(r=>`<div class="activity-item"><strong>${esc(r.name)} · ${r.id}</strong><p>${r.active?pill(r.status==="available"?"Disponible":r.status==="busy"?"Ocupado":"Desconectado",statusClass(r.status)):pill("Suspendido","red")}</p></div>`).join("")||'<div class="empty">No hay repartidores registrados.</div>'}</div>`;
 }
 function riders(){
  const d=db();
- const remote=sessionAccessToken&&adminSessionUser;
- return `${intro("Directorio de repartidores",remote?"Consulta los perfiles reales registrados en SPEED ARROW.":"Administra perfiles locales y recibe solicitudes autenticadas desde Supabase.",remote?null:"new-rider",remote?"":"Registro local (demo)")}<div class="panel"><h3>Registro oficial de repartidores</h3><p class="muted">Este formulario crea una cuenta autenticada y registra el perfil y vehículo en JAZBELX DELIVERY NETWORK. Las solicitudes quedan pendientes de aprobación.</p><div class="record-actions"><button class="btn" data-action="remote-rider-register">Registrar repartidor en Supabase</button><span class="muted">Ciudad de operación: Ciudad Obregón</span></div></div>${adminRiderReviewPanel()}${remote?serverRidersView():`<div class="notice"><strong>MODO LOCAL</strong>Los perfiles mostrados abajo son datos de este navegador, no el directorio oficial del servidor.</div><div class="cards">${d.riders.map(r=>`<div class="record"><div class="record-head"><div><h3>${esc(r.name)}</h3><p>${r.id} · ${esc(r.phone||"Sin teléfono")}</p></div>${pill(r.active?(r.status==="available"?"Disponible":r.status==="busy"?"Ocupado":"Desconectado"):"Suspendido",r.active?statusClass(r.status):"red")}</div><div class="kv"><div>Vehículo<b>${esc(d.vehicles.find(v=>v.id===r.vehicleId)?.type||"Sin asignar")}</b></div><div>Última posición<b>${esc(coordinateLabel(r.latitude,r.longitude))}</b></div></div><div class="record-actions"><button class="btn secondary small" data-action="edit-rider" data-id="${r.id}">Editar</button><button class="btn secondary small" data-action="toggle-rider" data-id="${r.id}">${r.active?"Suspender":"Activar"}</button><button class="btn secondary small" data-action="rider-status" data-id="${r.id}">Disponibilidad</button></div></div>`).join("")||'<div class="panel empty">Registra el primer repartidor.</div>'}</div>`}`;
+ return `${intro("Directorio de repartidores","Administra perfiles locales y recibe solicitudes autenticadas desde Supabase.","new-rider","Registro local (demo)")}<div class="panel"><h3>Registro oficial de repartidores</h3><p class="muted">Este formulario crea una cuenta autenticada y registra el perfil y vehículo en JAZBELX DELIVERY NETWORK. Las solicitudes quedan pendientes de aprobación.</p><div class="record-actions"><button class="btn" data-action="remote-rider-register">Registrar repartidor en Supabase</button><span class="muted">Ciudad de operación: Ciudad Obregón</span></div></div>${adminRiderReviewPanel()}<div class="cards">${d.riders.map(r=>`<div class="record"><div class="record-head"><div><h3>${esc(r.name)}</h3><p>${r.id} · ${esc(r.phone||"Sin teléfono")}</p></div>${pill(r.active?(r.status==="available"?"Disponible":r.status==="busy"?"Ocupado":"Desconectado"):"Suspendido",r.active?statusClass(r.status):"red")}</div><div class="kv"><div>Vehículo<b>${esc(d.vehicles.find(v=>v.id===r.vehicleId)?.type||"Sin asignar")}</b></div><div>Última posición<b>${esc(coordinateLabel(r.latitude,r.longitude))}</b></div></div><div class="record-actions"><button class="btn secondary small" data-action="edit-rider" data-id="${r.id}">Editar</button><button class="btn secondary small" data-action="toggle-rider" data-id="${r.id}">${r.active?"Suspender":"Activar"}</button><button class="btn secondary small" data-action="rider-status" data-id="${r.id}">Disponibilidad</button></div></div>`).join("")||'<div class="panel empty">Registra el primer repartidor.</div>'}</div>`;
 }
 function adminRiderReviewPanel(){
  const cfg=db().meta?.supabasePublicConfig||{};
  const filterOptions=["all","applicant","under_review","approved","rejected","suspended"].map(x=>`<option value="${x}" ${riderApplicationFilter===x?"selected":""}>${({all:"Todas",applicant:"Pendientes",under_review:"En revisión",approved:"Aprobadas",rejected:"Rechazadas",suspended:"Suspendidas"})[x]}</option>`).join("");
  const rows=remoteRiderApplications.map(r=>`<div class="record"><div class="record-head"><div><h3>${esc(r.legal_name||"Sin nombre")}</h3><p>${esc(r.phone||"Sin teléfono")} · ${esc(r.rider_id)}</p><small class="muted">${r.created_at?new Date(r.created_at).toLocaleString("es-MX"):"Fecha no disponible"}</small></div>${pill(r.onboarding_status||"desconocido",r.onboarding_status==="approved"?"green":r.onboarding_status==="rejected"?"red":"amber")}</div><div class="activity-item">${(r.vehicles||[]).map(v=>`<p><b>${esc(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type)}</b> · ${esc([v.make,v.model,v.model_year].filter(Boolean).join(" ")||"Sin marca/modelo")} · ${esc(v.registration_number||"Sin placa")} · ${esc(v.status||"")}</p>`).join("")||"Sin vehículo asociado"}</div>${["applicant","under_review"].includes(r.onboarding_status)?`<div class="record-actions"><button class="btn" data-action="review-rider" data-id="${esc(r.rider_id)}" data-decision="approve">Aprobar y habilitar vehículo</button><button class="btn danger" data-action="review-rider" data-id="${esc(r.rider_id)}" data-decision="reject">Rechazar solicitud</button></div>`:""}</div>`).join("");
- return `<div class="panel"><div class="record-head"><div><h3>Revisión administrativa · Supabase</h3><p class="muted">Solo platform_owner / platform_admin pueden consultar y resolver solicitudes. El permiso lo valida el servidor, no la interfaz.</p></div>${adminSessionUser?pill("Sesión verificada","green"):pill("Sin sesión admin","amber")}</div>${!cfg.url||!cfg.anonKey?`<div class="record-actions"><p class="muted">La conexión pública de Supabase todavía no está configurada en este navegador.</p><button class="btn" data-action="supabase-config">Configurar conexión Supabase</button></div>`:!sessionAccessToken?`<button class="btn" data-action="admin-login">Iniciar sesión de propietario</button>`:`<div class="record-actions"><span class="muted">${esc(adminSessionUser?.email||"Sesión autenticada")}</span><span class="muted">Actualización automática cada 15 s</span><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button><button class="btn secondary small" data-action="admin-logout">Cerrar sesión</button></div><div class="form-field" style="max-width:260px;margin:14px 0"><label for="riderApplicationFilter">Filtrar solicitudes</label><select id="riderApplicationFilter">${filterOptions}</select></div><p class="muted">${remoteRiderApplications.length} solicitudes cargadas en este navegador.</p>${rows||'<div class="empty">No hay solicitudes en este filtro. Pulsa Actualizar solicitudes.</div>'}`}</div>`;
-}
-const ADMIN_SESSION_KEY="speed_arrow_admin_session_v1";
-function saveAdminSession(signed){
- sessionAccessToken=signed.accessToken;sessionRefreshToken=signed.refreshToken||sessionRefreshToken;sessionExpiresAt=signed.expiresAt||null;
- try{sessionStorage.setItem(ADMIN_SESSION_KEY,JSON.stringify({refreshToken:sessionRefreshToken,expiresAt:sessionExpiresAt}));}catch{}
-}
-function clearAdminSession(){
- sessionAccessToken="";sessionRefreshToken="";sessionExpiresAt=null;
- try{sessionStorage.removeItem(ADMIN_SESSION_KEY);}catch{}
-}
-async function ensureAdminSession(){
- const cfg=db().meta?.supabasePublicConfig;
- if(!sessionAccessToken){
-  let saved=null;try{saved=JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY)||"null")}catch{}
-  if(!saved?.refreshToken)throw new Error("La sesión terminó. Inicia sesión nuevamente.");
-  sessionRefreshToken=saved.refreshToken;sessionExpiresAt=saved.expiresAt||null;
-  const temp=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
-  const renewed=await temp.refreshSession(sessionRefreshToken);saveAdminSession(renewed);
- }
- if(sessionExpiresAt && sessionExpiresAt<=Math.floor(Date.now()/1000)+60){
-  const temp=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
-  const renewed=await temp.refreshSession(sessionRefreshToken);saveAdminSession(renewed);
- }
- const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
- adminSessionUser=await adapter.verifySession();return adapter;
+ return `<div class="panel"><div class="record-head"><div><h3>Revisión administrativa · Supabase</h3><p class="muted">Solo platform_owner / platform_admin pueden consultar y resolver solicitudes. El permiso lo valida el servidor, no la interfaz.</p></div>${adminSessionUser?pill("Sesión verificada","green"):pill("Sin sesión admin","amber")}</div>${!cfg.url||!cfg.anonKey?`<p class="muted">Configura Supabase en Datos y respaldo.</p>`:!sessionAccessToken?`<button class="btn" data-action="admin-login">Iniciar sesión de propietario</button>`:`<div class="record-actions"><span class="muted">${esc(adminSessionUser?.email||"Sesión autenticada")}</span><span class="muted">Actualización automática cada 15 s</span><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button><button class="btn secondary small" data-action="admin-logout">Cerrar sesión</button></div><div class="form-field" style="max-width:260px;margin:14px 0"><label for="riderApplicationFilter">Filtrar solicitudes</label><select id="riderApplicationFilter">${filterOptions}</select></div><p class="muted">${remoteRiderApplications.length} solicitudes cargadas en este navegador.</p>${rows||'<div class="empty">No hay solicitudes en este filtro. Pulsa Actualizar solicitudes.</div>'}`}</div>`;
 }
 function stopAdminAutoRefresh(){if(adminRefreshTimer){clearInterval(adminRefreshTimer);adminRefreshTimer=null}}
-function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if((sessionAccessToken||sessionRefreshToken)&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
-async function restoreAdminSession(){
- try{
-  const adapter=await ensureAdminSession();
-  startAdminAutoRefresh();
-  try{const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];}catch(error){console.warn("No se pudieron cargar solicitudes:",error);}
-  try{remoteOpsSnapshot=await adapter.loadOperationalSnapshot();}catch(error){console.warn("No se pudo cargar el resumen operativo:",error);}
-  render();
- }catch(error){clearAdminSession();adminSessionUser=null;console.warn("No se pudo restaurar sesión administrativa:",error);}
-}
-
+function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if(sessionAccessToken&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
 async function adminLogin(){
  const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey){toast("Configura primero Supabase.");return}
- openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{
-  try{
-   const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
-   const signed=await anonAdapter.signIn(f);saveAdminSession(signed);
-   const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
-   adminSessionUser=await adapter.verifySession();
-   startAdminAutoRefresh();
-   try{const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];}catch(error){console.warn("Solicitudes no disponibles:",error);}
-   try{remoteOpsSnapshot=await adapter.loadOperationalSnapshot();}catch(error){console.warn("Resumen operativo no disponible:",error);}
-   render();toast(`Sesión iniciada: ${adminSessionUser.email||adminSessionUser.userId}`);return "";
-  }catch(error){stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`;}
- });
+ openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);sessionAccessToken=signed.accessToken;const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();startAdminAutoRefresh();render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;return `No se pudo validar acceso de propietario: ${error.message||error}`}});
 }
-async function refreshAdminRiders(options={}){try{const adapter=await ensureAdminSession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
-async function monitorAdminDispatch(orderId){
- if(!sessionAccessToken||!adminSessionUser){toast("Inicia sesión como administrador.");return;}
- try{
-  const adapter=await ensureAdminSession();
-  const result=await adapter.monitorOrderOffers(orderId);
-  const order=result?.order||{};
-  const offers=result?.offers||[];
-  const labels={pending:"Pendiente",accepted:"Aceptada",rejected:"Rechazada",expired:"Vencida",withdrawn:"Retirada",superseded:"Sustituida"};
-  const details=offers.length?offers.map((o,i)=>`${i+1}. ${labels[o.status]||o.status} · ${o.offered_at?new Date(o.offered_at).toLocaleTimeString("es-MX"):""}${o.response_reason?" · "+o.response_reason:""}`).join("\\n"):"Todavía no hay ofertas registradas para este pedido.";
-  alert(`Seguimiento de ${order.order_code||order.id||"pedido"}\\nEstado: ${order.status||"—"}\\n\\n${details}`);
- }catch(error){toast("No se pudo consultar el seguimiento: "+(error.message||error));}
-}
-async function startAdminDispatch(orderId){
- if(!sessionAccessToken||!adminSessionUser){toast("Inicia sesión como administrador para despachar.");return;}
- if(!confirm("¿Iniciar la búsqueda de repartidor para este pedido? Supabase validará perfil, disponibilidad, vehículo y capacidad. Se enviará una oferta; no se asignará hasta que el repartidor la acepte."))return;
- try{
-  const adapter=await ensureAdminSession();
-  const result=await adapter.startDeliveryDispatch({orderId,ttlSeconds:45});
-  if(result?.offer_created)toast("Oferta enviada al siguiente repartidor elegible. Esperando aceptación.");
-  else if(result?.existing_offer)toast("Este pedido ya tiene una oferta pendiente.");
-  else if(result?.reason==="no_eligible_candidate"||result?.reason==="no_candidate")toast("No hay repartidores y vehículos elegibles en este momento.");
-  else toast("Solicitud de despacho procesada por el servidor.");
-  await refreshAdminRiders();
- }catch(error){toast("No se pudo iniciar el despacho: "+(error.message||error));}
-}
-async function adminSetRiderOperationalStatus(riderId,action,reason=null){
- try{
-  const adapter=await ensureAdminSession();
-  await adapter.setRiderOperationalStatus({riderId,action,reason});
-  toast(action==="suspend"?"Repartidor suspendido en el servidor.":"Repartidor reactivado; permanece desconectado.");
-  await refreshAdminRiders();
- }catch(error){toast(`No se pudo completar la operación: ${error.message||error}`)}
-}
-async function requestAdminRiderStatus(riderId,action){
- if(action==="suspend"){
-  openModal("Suspender repartidor","Se desconectará y sus vehículos quedarán fuera de servicio. No se permite si tiene pedidos o rutas activos.",[{name:"reason",label:"Motivo de suspensión",textarea:true,required:true,full:true}],{},async f=>{
-   if(!String(f.reason||"").trim())return "Indica el motivo de la suspensión.";
-   await adminSetRiderOperationalStatus(riderId,"suspend",f.reason.trim());return "";
-  });
-  return;
- }
- if(action==="reactivate"){
-  if(!confirm("¿Solicitar la reactivación? El servidor volverá a validar documentos, seguro e inspecciones. Si todo está correcto, quedará aprobado pero desconectado."))return;
-  await adminSetRiderOperationalStatus(riderId,"reactivate");
- }
-}
+async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
 async function decideAdminRider(riderId,decision){
  const execute=async reason=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.reviewRiderApplication({riderId,decision,reason});toast(decision==="approve"?"Solicitud aprobada; vehículo habilitado en servidor.":"Solicitud rechazada y motivo auditado en servidor.");await refreshAdminRiders();return result}catch(error){toast(`El servidor no confirmó la decisión: ${error.message||error}`)}};
  if(decision==="approve"){if(!confirm("¿Aprobar esta solicitud y habilitar su vehículo para rutas?"))return;await execute(null);return}
@@ -301,70 +165,9 @@ function merchants(){
  const d=db();
  return `${intro("Comercios afiliados","Administra comercios y registra coordenadas verificadas para calcular rutas.","new-merchant","Agregar comercio")}${table(["ID","Comercio","Tipo","Zona","Coordenadas","Estado","Acción"],d.merchants.map(m=>row([m.id,m.name,m.type,m.zone,coordinateLabel(m.latitude,m.longitude),pill(m.active?"Activo":"Suspendido",m.active?"green":"red"),`<button class="btn secondary small" data-action="edit-merchant" data-id="${m.id}">Editar</button>`])))}`;
 }
-async function refreshAdminIntegrations(options={}){
- try{
-  const adapter=await ensureAdminSession();
-  remoteIntegrationSnapshot=await adapter.loadMerchantIntegrations();
-  if(currentView==="integrations")render();
-  if(!options.silent)toast("Cartera de negocios e integraciones actualizada.");
- }catch(error){
-  remoteIntegrationSnapshot={error:String(error.message||error),merchants:[],apps:[]};
-  if(currentView==="integrations")render();
-  if(!options.silent)toast("No se pudo consultar el módulo: "+(error.message||error));
- }
-}
-async function runMerchantAdminAction(payload){const adapter=await ensureAdminSession();return adapter.manageMerchant(payload)}
-function newIntegratedMerchant(){
- const apps=remoteIntegrationSnapshot?.apps||[];if(!apps.length){toast("No hay aplicaciones disponibles.");return}
- openModal("Registrar negocio integrado","El alta crea el negocio, su primera sucursal y una instalación pendiente.",[
- {name:"appCode",label:"Aplicación",options:apps.map(x=>({value:x.app_code,label:x.display_name+" · "+x.app_code})),required:true},
- {name:"legalName",label:"Razón social",required:true},{name:"tradeName",label:"Nombre comercial",required:true},
- {name:"externalAccountId",label:"ID de cuenta de origen",required:true},{name:"externalBranchId",label:"ID de sucursal de origen",required:true},
- {name:"branchName",label:"Nombre de la sucursal",required:true},{name:"installationName",label:"Nombre de instalación",required:true},
- {name:"contactName",label:"Contacto"},{name:"contactPhone",label:"Teléfono"},{name:"address",label:"Dirección en JSON",textarea:true,full:true,required:true},
- {name:"latitude",label:"Latitud",type:"number"},{name:"longitude",label:"Longitud",type:"number"},{name:"environment",label:"Entorno",options:[{value:"production",label:"Producción"},{value:"sandbox",label:"Pruebas"}]}
- ],{appCode:apps[0].app_code,environment:"production",installationName:"Rice Box POS"},async f=>{let address;try{address=JSON.parse(f.address)}catch{return "La dirección debe ser JSON válido"};try{await runMerchantAdminAction({...f,action:"create_merchant",address,latitude:f.latitude===""?null:Number(f.latitude),longitude:f.longitude===""?null:Number(f.longitude)});remoteIntegrationSnapshot=null;await refreshAdminIntegrations({silent:true});return ""}catch(e){return e.message||"Error al registrar"}})
-}
-function newIntegratedBranch(merchantId){
- const apps=remoteIntegrationSnapshot?.apps||[];openModal("Agregar sucursal","La sucursal y su instalación quedarán pendientes de aprobación.",[
- {name:"appCode",label:"Aplicación",options:apps.map(x=>({value:x.app_code,label:x.display_name+" · "+x.app_code})),required:true},
- {name:"externalBranchId",label:"ID de sucursal de origen",required:true},{name:"branchName",label:"Nombre",required:true},{name:"installationName",label:"Instalación",required:true},
- {name:"contactName",label:"Contacto"},{name:"contactPhone",label:"Teléfono"},{name:"address",label:"Dirección en JSON",textarea:true,full:true,required:true},
- {name:"latitude",label:"Latitud",type:"number"},{name:"longitude",label:"Longitud",type:"number"},{name:"environment",label:"Entorno",options:[{value:"production",label:"Producción"},{value:"sandbox",label:"Pruebas"}]}
- ],{appCode:apps[0]?.app_code,environment:"production",installationName:"POS"},async f=>{let address;try{address=JSON.parse(f.address)}catch{return "La dirección debe ser JSON válido"};try{await runMerchantAdminAction({...f,action:"create_branch",merchantId,address,latitude:f.latitude===""?null:Number(f.latitude),longitude:f.longitude===""?null:Number(f.longitude)});remoteIntegrationSnapshot=null;await refreshAdminIntegrations({silent:true});return ""}catch(e){return e.message||"Error al crear sucursal"}})
-}
-function approveIntegratedInstallation(merchantId,installationId){if(!confirm("¿Aprobar y activar comercio, sucursal e instalación?"))return;runMerchantAdminAction({action:"approve",merchantId,installationId}).then(async()=>{remoteIntegrationSnapshot=null;await refreshAdminIntegrations({silent:true});toast("Integración activada")}).catch(e=>toast(e.message||"No se pudo aprobar"))}
-function issueIntegratedCredential(installationId){
- openModal("Emitir credencial API","La clave completa se mostrará una sola vez. Guárdala en el sistema conectado.",[{name:"scopes",label:"Permisos separados por coma"}],{scopes:"deliveries:quote,deliveries:create,deliveries:read},async f=>{
- const allowed=["deliveries:quote","deliveries:create","deliveries:read","deliveries:cancel","payments:checkout","webhooks:manage"];const scopes=[...new Set(f.scopes.split(",").map(x=>x.trim()).filter(Boolean))];if(!scopes.length||scopes.some(x=>!allowed.includes(x)))return "Permisos no válidos";
- try{const out=await runMerchantAdminAction({action:"issue_credential",installationId,scopes});const row=Array.isArray(out.result)?out.result[0]:out.result;modalRoot.innerHTML="";openModal("Credencial creada · guardar ahora","La clave completa no volverá a mostrarse.",[{name:"apiKey",label:"API key",full:true}],{apiKey:row.api_key},async()=>{await navigator.clipboard?.writeText(row.api_key).catch(()=>{});remoteIntegrationSnapshot=null;await refreshAdminIntegrations({silent:true});return ""});return ""}catch(e){return e.message||"No se pudo emitir credencial"}
- })
-}
-function integrationsView(){
- if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Inicia sesión con tu cuenta administrativa para consultar la cartera real.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
- const s=remoteIntegrationSnapshot||{},merchants=s.merchants||[],apps=s.apps||[];
- const installations=merchants.flatMap(m=>(m.locations||[]).flatMap(l=>l.installations||[]));
- const credentials=installations.flatMap(x=>x.credentials||[]);
- const devices=installations.flatMap(x=>x.devices||[]);
- const statusLabel=x=>({active:"Activo",pending:"Pendiente",suspended:"Suspendido",revoked:"Revocado",closed:"Cerrado",inactive:"Inactiva"})[x]||x||"—";
- const rows=merchants.map(m=>{
-  const locations=m.locations||[],ins=locations.flatMap(l=>l.installations||[]);
-  return row([`<strong>${esc(m.trade_name)}</strong><small class="muted">${esc(m.legal_name)}</small>`,pill(statusLabel(m.status),m.status==="active"?"green":m.status==="suspended"?"red":"amber"),String(locations.length),String(ins.length),ins.length?ins.map(x=>esc(x.app_name)+" · "+statusLabel(x.status)).join("<br>"):"Sin integración"]);
- });
- const appRows=apps.map(x=>row([esc(x.display_name),esc(x.app_code),pill(statusLabel(x.status),x.status==="active"?"green":"amber")]));
- const locationCards=merchants.flatMap(m=>(m.locations||[]).map(l=>`<article class="integration-card"><div class="integration-head"><div><strong>${esc(m.trade_name)} · ${esc(l.name)}</strong><p>${esc(m.legal_name)}</p></div>${pill(statusLabel(l.status),l.status==="active"?"green":"amber")}</div><p class="muted">${esc([l.contact_name,l.contact_phone].filter(Boolean).join(" · ")||"Sin contacto registrado")}</p>${(l.installations||[]).map(x=>`<div class="integration-install"><div class="integration-head"><strong>${esc(x.app_name)} · ${esc(x.installation_name)}</strong>${pill(statusLabel(x.status),x.status==="active"?"green":"amber")}</div><small>${esc(x.environment)} · ${esc(x.app_code)} · ${x.credentials.length} credencial(es) · ${x.devices.length} dispositivo(s)</small><div class="integration-actions">${x.status==="pending"?`<button class="btn small" data-action="integrated-approve" data-merchant="${m.id}" data-installation="${x.id}">Aprobar y activar</button>`:""}${x.status==="active"?`<button class="btn secondary small" data-action="integrated-credential" data-installation="${x.id}">Emitir API key</button>`:""}</div>${x.credentials.map(k=>`<p class="integration-key">${esc(k.key_prefix)}… · ${pill(statusLabel(k.status),k.status==="active"?"green":"amber")} · scopes: ${esc((k.scopes||[]).join(", "))}</p>`).join("")}${x.devices.map(d=>`<p class="muted">Dispositivo: ${esc(d.device_name||"Sin nombre")} · ${pill(statusLabel(d.status),d.status==="active"?"green":"amber")} · Última actividad: ${d.last_seen_at?new Date(d.last_seen_at).toLocaleString("es-MX"):"Sin actividad"}</p>`).join("")}</div>`).join("")||'<p class="muted">Sucursal sin instalación vinculada.</p>'}<button class="btn secondary small" data-action="integrated-branch-new" data-merchant="${m.id}">Agregar sucursal</button></article>`));
- return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · datos reales</h3><p class="muted">Consulta administrativa protegida · ${s.fetched_at? "Actualizado "+new Date(s.fetched_at).toLocaleString("es-MX"):"Esperando consulta"}</p></div><div><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button> <button class="btn small" data-action="integrated-merchant-new">Registrar negocio</button></div></div>${s.error?`<div class="notice warning">${esc(s.error)}</div>`:""}<div class="stats">${[["Comercios",merchants.length],["Sucursales",merchants.reduce((n,m)=>n+(m.locations||[]).length,0)],["Instalaciones",installations.length],["Credenciales activas",credentials.filter(x=>x.status==="active").length],["Dispositivos",devices.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><h4>Aplicaciones disponibles</h4>${table(["Aplicación","Código","Estado"],appRows)}<h4>Cartera de comercios</h4>${table(["Negocio","Estado","Sucursales","Instalaciones","Conexiones"],rows)}<h4>Detalle por sucursal</h4><div class="integration-list">${locationCards.join("")||'<div class="empty">Todavía no hay comercios registrados en Supabase.</div>'}</div><p class="muted">Las credenciales completas se muestran una sola vez; el sistema conserva únicamente su hash.</p></div>`;
-}
-function serverVehiclesView(){
- const s=remoteOpsSnapshot||{},items=s.vehicles||[],riders=s.riders||[];
- const riderName=id=>riders.find(r=>r.id===id)?.legal_name||"Sin repartidor vinculado";
- const rows=items.map(v=>row([esc(({motorcycle:"Motocicleta",car:"Automóvil",bicycle:"Bicicleta"})[v.vehicle_type]||v.vehicle_type),esc([v.make,v.model].filter(Boolean).join(" ")||"—"),esc(v.registration_number||"—"),esc(riderName(v.rider_id)),pill(v.status||"—",statusClass(v.status)),v.route_enabled?"Habilitado":"No habilitado"]));
- return `<div class="panel"><div class="record-head"><div><h3>Flota real · Supabase</h3><p class="muted">Servidor · ${items.length} vehículos · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>${table(["Tipo","Marca / modelo","Placa","Repartidor","Estado","Rutas"],rows)}<p class="muted">La edición de vehículos y sus condiciones de seguridad se habilitará después de conectar validaciones y permisos administrativos.</p></div>`;
-}
 function vehicles(){
- if(sessionAccessToken&&adminSessionUser)return `${intro("Flota y vehículos","Consulta los vehículos reales registrados y su disponibilidad.")}${serverVehiclesView()}`;
  const d=db();
- return `${intro("Flota y vehículos","Vista local de demostración. Inicia sesión para consultar la flota oficial.","new-vehicle","Registrar vehículo")}<div class="notice"><strong>MODO LOCAL</strong>Estos vehículos pertenecen únicamente a este navegador.</div>${table(["ID","Tipo","Placa","Capacidad","Estado","Acción"],d.vehicles.map(v=>row([v.id,v.type,v.plate||"—",v.capacity,pill(({available:"Disponible",busy:"En servicio",maintenance:"Mantenimiento"})[v.status]||v.status,statusClass(v.status)),`<button class="btn secondary small" data-action="edit-vehicle" data-id="${v.id}">Editar</button>`]))) }`;
+ return `${intro("Flota y vehículos","Administra tipo, capacidad y disponibilidad.","new-vehicle","Registrar vehículo")}${table(["ID","Tipo","Placa","Capacidad","Estado","Acción"],d.vehicles.map(v=>row([v.id,v.type,v.plate||"—",v.capacity,pill(({available:"Disponible",busy:"En servicio",maintenance:"Mantenimiento"})[v.status]||v.status,statusClass(v.status)),`<button class="btn secondary small" data-action="edit-vehicle" data-id="${v.id}">Editar</button>`])))}`;
 }
 function activity(){
  return `${intro("Registro de actividad","Historial local de cambios realizados desde este navegador.")}<div class="panel">${db().activity.map(a=>`<div class="activity-item"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><time>${new Date(a.at).toLocaleString("es-MX")}</time></div>`).join("")||'<div class="empty">Todavía no hay actividad registrada.</div>'}</div>`;
@@ -626,16 +429,8 @@ function handleAction(a){
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
- case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
- case "integrated-merchant-new":newIntegratedMerchant();break;
- case "integrated-branch-new":newIntegratedBranch(a.dataset.merchant);break;
- case "integrated-approve":approveIntegratedInstallation(a.dataset.merchant,a.dataset.installation);break;
- case "integrated-credential":issueIntegratedCredential(a.dataset.installation);break;
- case "admin-logout":stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
+ case "admin-logout":stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
- case "admin-rider-status":requestAdminRiderStatus(id,a.dataset.status);break;
- case "admin-start-dispatch":startAdminDispatch(id);break;
- case "admin-monitor-dispatch":monitorAdminDispatch(id);break;
  case "new-rider":editRider();break;
  case "edit-rider":editRider(db().riders.find(r=>r.id===id));break;
  case "toggle-rider":update(s=>{const r=s.riders.find(x=>x.id===id);r.active=!r.active;if(!r.active)r.status="offline";addActivity(s,`Repartidor ${id} ${r.active?"activado":"suspendido"}`,r.name)});render();toast("Estado del repartidor actualizado.");break;
@@ -656,4 +451,3 @@ app.addEventListener("input",e=>{if(e.target.id==="orderSearch"||e.target.id==="
 app.addEventListener("change",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders();if(e.target.id==="riderProfile"){selectedRiderId=e.target.value;render()}if(e.target.id==="riderApplicationFilter"){riderApplicationFilter=e.target.value;refreshAdminRiders()}});
 function filterOrders(){const q=(document.querySelector("#orderSearch")?.value||"").toLowerCase(),f=document.querySelector("#orderFilter")?.value||"";const rows=db().orders.filter(o=>{const m=db().merchants.find(x=>x.id===o.merchantId)?.name||"";return(!f||o.status===f)&&[o.id,o.customer,m,o.destination].some(x=>String(x).toLowerCase().includes(q))});const list=document.querySelector("#orderList");if(list)list.innerHTML=orderCards(rows)}
 render();
-restoreAdminSession();

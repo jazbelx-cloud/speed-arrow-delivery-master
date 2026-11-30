@@ -1,5 +1,5 @@
 const OBREGON=[27.4936,-109.9380];
-let leafletPromise;
+let leafletPromise,riderMap=null,adminMap=null;
 function leaflet(){
  if(window.L)return Promise.resolve(window.L);
  if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
@@ -20,7 +20,8 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
  const el=document.getElementById(elementId);if(!el)return;
  try{
   const L=await leaflet();if(!document.getElementById(elementId))return;
-  const map=L.map(el,{zoomControl:true}).setView(position?[position.lat,position.lng]:OBREGON,position?15:13);
+  if(riderMap){riderMap.remove();riderMap=null}
+  const map=L.map(el,{zoomControl:true}).setView(position?[position.lat,position.lng]:OBREGON,position?15:13);riderMap=map;
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
   const points=[];
   if(position){L.marker([position.lat,position.lng],{icon:markerIcon(L,'rider','TÚ')}).addTo(map).bindPopup('Tu ubicación actual');points.push([position.lat,position.lng])}
@@ -39,7 +40,8 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[]}={}){
  const el=document.getElementById(elementId);if(!el)return;
  try{
   const L=await leaflet();if(!document.getElementById(elementId))return;
-  const map=L.map(el).setView(OBREGON,12);
+  if(adminMap){adminMap.remove();adminMap=null}
+  const map=L.map(el).setView(OBREGON,12);adminMap=map;
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
   const pts=[];
   for(const r of locations){if(!Number.isFinite(Number(r.latitude))||!Number.isFinite(Number(r.longitude)))continue;

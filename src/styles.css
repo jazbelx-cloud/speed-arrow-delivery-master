@@ -34,3 +34,17 @@ footer{text-align:center;color:#a1aaba;font-size:9px;padding:13px;border-top:1px
 .rider-admin-card .record-actions{margin-top:13px}
 .rider-admin-card .btn{min-height:36px}
 @media(max-width:650px){.rider-admin-list{grid-template-columns:1fr}.rider-admin-card{padding:12px}.rider-admin-top h4{font-size:13px}}
+
+/* Live dispatch queue */
+.dispatch-order-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:12px 0 18px}
+.dispatch-order-card{border:1px solid var(--line);border-radius:9px;background:#fff;padding:13px;min-width:0}
+.dispatch-order-head,.dispatch-order-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.dispatch-order-head strong{font-size:12px;overflow-wrap:anywhere}
+.dispatch-order-head p{font-size:10px;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}
+.dispatch-order-address{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:13px 0}
+.dispatch-order-address>div{min-width:0}
+.dispatch-order-address small{display:block;font-size:9px;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
+.dispatch-order-address span{font-size:10px;color:#35425a;overflow-wrap:anywhere}
+.dispatch-order-foot{align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.dispatch-order-foot small{font-size:9px;color:var(--muted)}
+@media(max-width:650px){.dispatch-order-list{grid-template-columns:1fr}.dispatch-order-address{grid-template-columns:1fr}.dispatch-order-foot{align-items:flex-start;flex-direction:column}.dispatch-order-foot .btn{width:100%}}

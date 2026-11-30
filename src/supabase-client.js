@@ -103,6 +103,14 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       }
       return request("/rest/v1/rpc/save_speed_arrow_rider_private_details",{method:"POST",body:JSON.stringify({p_bank_name:bankName,p_account_holder:accountHolder,p_clabe:clabe,p_profile_photo_path:photoPath})});
     },
+    async validateRiderReferralCode(code) {
+      const clean=String(code||"").trim().toUpperCase();
+      if(!/^[A-Z0-9]{4,24}$/.test(clean)) throw new Error("El código de referido debe tener entre 4 y 24 caracteres alfanuméricos.");
+      const response=await fetchImpl(`${safe.url}/rest/v1/rpc/validate_rider_referral_code`,{method:"POST",headers:{apikey:safe.anonKey,"Content-Type":"application/json"},body:JSON.stringify({p_code:clean})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||result?.valid!==true)throw new Error("El código de referido no existe o está inactivo. Verifícalo antes de crear tu cuenta.");
+      return result;
+    },
     async getMyRiderReferralDashboard() {
       return request("/rest/v1/rpc/my_rider_referral_dashboard", { method: "POST", body: "{}" });
     },

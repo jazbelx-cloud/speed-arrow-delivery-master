@@ -110,7 +110,7 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
       if(drop){points.push(drop);addPin(gl,riderMap,drop,'drop','E','<b>Entregar pedido</b><br>'+esc(addressText(order.delivery_address)),riderMarkers);}
       const routePoints=[position?[Number(position.lng),Number(position.lat)]:null,pickup,drop].filter(Boolean);
       if(routePoints.length>=2) {
-        try { const r=await drawLine(riderMap,routePoints,'sa-rider-route',riderLayers,'#2868e8'); if(meta)meta.textContent=r?(r.distance/1000).toFixed(2)+' km · '+Math.max(1,Math.round(r.duration/60))+' min estimados · Mapbox':'No se pudo calcular la ruta.'; }
+        try { const r=await drawLine(riderMap,routePoints,'sa-rider-route',riderLayers,'#246BFD'); if(meta)meta.textContent=r?'Ruta calculada con Mapbox':'No se pudo calcular la ruta.'; const d=document.getElementById('saRouteDistance'),t=document.getElementById('saRouteDuration'); if(d)d.textContent=r?(r.distance/1000).toFixed(2)+' km':'— km'; if(t)t.textContent=r?Math.max(1,Math.round(r.duration/60))+' min':'— min'; }
         catch(e){if(meta)meta.textContent=e.message;}
       } else if(meta) meta.textContent='No hay suficientes ubicaciones verificables para trazar la ruta.';
     } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la oferta.';

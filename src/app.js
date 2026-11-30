@@ -9,7 +9,7 @@ import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
+let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -23,11 +23,38 @@ function merchantsOptions(selected=""){return db().merchants.map(m=>`<option val
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});
 }
+
+async function refreshAdminIntegrations(options={}){
+ try{
+  if(!sessionAccessToken||!adminSessionUser)throw new Error("Inicia sesión como administrador para consultar las integraciones.");
+  const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
+  await adapter.verifySession();
+  const result=await adapter.loadMerchantIntegrations();
+  remoteIntegrationSnapshot={data:Array.isArray(result)?result:(result?.data||[]),fetchedAt:new Date().toISOString()};
+  if(currentView==="integrations")render();
+  if(!options.silent)toast("Integraciones actualizadas desde Supabase.");
+ }catch(error){
+  remoteIntegrationSnapshot={data:[],error:String(error?.message||error),fetchedAt:new Date().toISOString()};
+  if(currentView==="integrations")render();
+  if(!options.silent)toast("No se pudieron consultar las integraciones: "+(error?.message||error));
+ }
+}
+function integrationsView(){
+ if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Conecta tu sesión administrativa para consultar el registro oficial de aplicaciones y comercios.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>`;
+ const snap=remoteIntegrationSnapshot||{},items=snap.data||[];
+ const rows=items.map(x=>row([esc(x.trade_name||x.merchant_name||x.display_name||x.legal_name||"—"),esc(x.app_name||x.application_name||x.app_code||"—"),pill(x.status||"—",statusClass(x.status)),esc(x.branch_name||x.location_name||"—")]));
+ return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Consulta de solo lectura · sesión administrativa verificada</p></div><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div>
+ ${snap.error?`<div class="notice warning">${esc(snap.error)}</div>`:""}
+ <div class="stats"><div class="stat"><small>Registros de integración</small><strong>${items.length}</strong></div><div class="stat"><small>Última consulta</small><strong>${snap.fetchedAt?new Date(snap.fetchedAt).toLocaleTimeString("es-MX"):"—"}</strong></div></div>
+ <h4>Registro de negocios conectados</h4>${table(["Negocio","Aplicación","Estado","Sucursal"],rows)}
+ <p class="muted">Esta primera vista es de consulta. Las altas, aprobaciones y emisión de credenciales se habilitarán después de validar el contrato y los permisos del servidor.</p></div>`;
+}
+
 function remoteOperationsPanel(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Centro operativo · datos reales</h3><p class="muted">Inicia sesión como administrador para consultar los registros reales de Supabase.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
  const s=remoteOpsSnapshot||{},riders=s.riders||[],orders=s.orders||[],routes=s.routes||[],offers=s.offers||[];

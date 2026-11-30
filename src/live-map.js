@@ -56,7 +56,7 @@ function createMap(gl, el, current, zoom) {
   return new gl.Map({ container: el, style: 'mapbox://styles/mapbox/light-v11', center: OBREGON, zoom, cooperativeGestures: true });
 }
 function addPin(gl, map, point, kind, label, html, list) {
-  const node = document.createElement('div'); node.className = 'sa-map-pin ' + kind; node.innerHTML = kind === 'rider' ? '<span class="sa-map-rider-dot"><i></i></span>' : '<span class="sa-map-stop">'+esc(label)+'</span>';
+  const node = document.createElement('div'); node.className = 'sa-map-pin ' + kind; node.innerHTML = kind.startsWith('rider') ? '<span class="sa-map-rider-dot"><i style="background:'+(kind==='rider-stale'?'#94a3b8':'#246bfc')+'"></i></span>' : '<span class="sa-map-stop">'+esc(label)+'</span>';
   const marker = new gl.Marker({element:node,anchor:'bottom'}).setLngLat(point)
     .setPopup(new gl.Popup({offset:22,maxWidth:'280px'}).setHTML(html)).addTo(map);
   list.push(marker);
@@ -142,7 +142,7 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
     for(const loc of locations) {
       const lat=Number(loc.latitude??loc.lat??loc.position?.latitude),lng=Number(loc.longitude??loc.lng??loc.position?.longitude); if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
       const p=[lng,lat];points.push(p);
-      addPin(gl,adminMap,p,'rider','SA','<b>'+esc(loc.rider_name||'Repartidor')+'</b><br>Estado: En vivo<br>Actualizado: '+esc(loc.updated_at?new Date(loc.updated_at).toLocaleTimeString('es-MX'):'—')+'<br>Precisión GPS: ±'+Math.round(Number(loc.accuracy_meters)||0)+' m',adminMarkers);
+      addPin(gl,adminMap,p,loc.is_recent===false?'rider-stale':'rider','SA','<b>'+esc(loc.rider_name||'Repartidor')+'</b><br>Estado: '+(loc.is_recent===false?'Última ubicación · sin señal reciente':'En vivo')+'<br>Actualizado: '+esc(loc.updated_at?new Date(loc.updated_at).toLocaleTimeString('es-MX'):'—')+'<br>Precisión GPS: ±'+Math.round(Number(loc.accuracy_meters)||0)+' m',adminMarkers);
     }
     const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
     for(let i=0;i<active.length;i++) {
@@ -153,7 +153,7 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
       if(routePoints.length>=2)try{await drawLine(adminMap,routePoints,'sa-admin-route-'+i,adminLayers,'#16a36a');}catch(e){console.warn('Ruta administrativa Mapbox:',e);}
     }
     fit(adminMap,points,12);
-    const count=document.getElementById('saAdminMapCount');if(count)count.textContent=locations.length+' repartidor(es) con ubicación reciente · '+active.length+' pedidos activos revisados';
+    const count=document.getElementById('saAdminMapCount');if(count){const recent=locations.filter(x=>x.is_recent!==false).length,stale=locations.length-recent;count.textContent=recent+' repartidor(es) en vivo'+(stale?' · '+stale+' última(s) ubicación(es) sin señal':'')+' · '+active.length+' pedidos activos';}
     requestAnimationFrame(()=>adminMap?.resize());setTimeout(()=>adminMap?.resize(),350);setTimeout(()=>adminMap?.resize(),900);
   } catch(e) {
     if(adminMap){adminMap.remove();adminMap=null;}

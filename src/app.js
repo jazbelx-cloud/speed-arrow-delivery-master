@@ -7,9 +7,10 @@ import {evaluateLiveGrouping} from "./live-grouping.js";
 import {markAllNotificationsRead,unreadNotificationCount,notificationForAssignment,notificationForRejection,notificationForOrderStatus,notificationForRiderResponse} from "./notifications.js";
 import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents,recordSyncFailure} from "./sync-outbox.js";
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
+import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-1";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -26,7 +27,7 @@ function render(){
  const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
+ app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -190,7 +191,7 @@ function remoteOperationsPanel(){
  const availableRiders=riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available");
  const orderRows=orders.slice(0,6).map(o=>row([esc(o.order_code||o.id),pill(o.status||"—",statusClass(o.status)),esc(o.assigned_rider_id||"Sin asignar"),o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—"]));
  const riderRows=riders.slice(0,6).map(r=>row([esc(r.legal_name||"Sin nombre"),pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber"),pill(r.availability_status||"—",statusClass(r.availability_status)),esc(r.phone||"—")]));
- return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
+ return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="sa-admin-live-map"><div class="record-head"><div><h3>Mapa operativo en vivo</h3><p class="muted">Ubicación GPS reciente de repartidores y puntos de entrega activos.</p></div><span id="saAdminMapCount" class="pill">Cargando mapa…</span></div><div id="saAdminMap" class="sa-admin-map"></div></div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
 }
 function overview(){
  const d=db(),active=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length,avail=d.riders.filter(r=>r.active&&r.status==="available").length,rev=d.orders.filter(o=>o.status==="delivered").reduce((a,o)=>a+Number(o.amount),0);
@@ -306,6 +307,26 @@ window.addEventListener("pageshow",()=>{if(adminRefreshToken&&!sessionAccessToke
 async function adminLogin(){
  const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey){toast("Configura primero Supabase.");return}
  openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);sessionAccessToken=signed.accessToken;adminRefreshToken=signed.refreshToken||"";adminSessionExpiresAt=Number(signed.expiresAt||0)*1000;const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();saveAdminSession();scheduleAdminSessionRefresh();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();startAdminAutoRefresh();render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){clearAdminSession();return `No se pudo validar acceso de propietario: ${error.message||error}`}});
+}
+async function refreshAdminLiveMap(force=false){
+ const el=document.getElementById("saAdminMap");if(!el||!sessionAccessToken)return;
+ if(adminMapLoading)return adminMapLoading;
+ if(!force&&Date.now()-adminMapLastRefresh<30000)return;
+ adminMapLoading=(async()=>{
+  try{
+   const cfg=db().meta?.supabasePublicConfig;
+   const response=await fetch(cfg.url+"/functions/v1/rider-location",{method:"GET",headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken}});
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(payload.message||payload.error||"No se pudieron consultar ubicaciones GPS.");
+   const snapshot=remoteOpsSnapshot||{};
+   await mountAdminMap({locations:payload.locations||[],orders:(snapshot.orders||[]).filter(o=>!["delivered","completed","cancelled"].includes(o.status))});
+   const count=document.getElementById("saAdminMapCount");
+   if(count)count.textContent=(payload.locations||[]).length+" repartidor(es) con GPS reciente";
+   adminMapLastRefresh=Date.now();
+  }catch(error){const count=document.getElementById("saAdminMapCount");if(count)count.textContent="Mapa temporalmente no disponible";console.warn("Mapa operativo SPEED ARROW:",error)}
+  finally{adminMapLoading=null}
+ })();
+ return adminMapLoading;
 }
 async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
 async function decideAdminRider(riderId,decision){

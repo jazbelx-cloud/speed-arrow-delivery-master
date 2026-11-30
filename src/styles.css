@@ -58,3 +58,12 @@ footer{text-align:center;color:#a1aaba;font-size:9px;padding:13px;border-top:1px
 .sa-map-pin.rider{background:#2563eb}.sa-map-pin.pickup{background:#16a36a}.sa-map-pin.drop{background:#f07832}
 .leaflet-container{font:12px Arial,sans-serif}
 @media(max-width:650px){.sa-map{height:330px}}
+
+.integration-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin:12px 0}
+.integration-card{border:1px solid var(--line);border-radius:10px;padding:13px;background:#fff;min-width:0}
+.integration-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.integration-head strong{font-size:12px;overflow-wrap:anywhere}
+.integration-head p{font-size:10px;color:var(--muted);margin:5px 0}
+.integration-install{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.integration-install small,.integration-key{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.integration-key{background:#f5f7fb;padding:7px;border-radius:6px}

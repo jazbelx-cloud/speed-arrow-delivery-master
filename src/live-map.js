@@ -43,17 +43,17 @@ function loadMapbox() {
 function ready(map) { return map.isStyleLoaded() ? Promise.resolve() : new Promise(resolve => map.once('load', resolve)); }
 function createMap(gl, el, current, zoom) {
   if (current) { current.resize(); return current; }
-  return new gl.Map({ container: el, style: 'mapbox://styles/mapbox/streets-v12', center: OBREGON, zoom, cooperativeGestures: true });
+  return new gl.Map({ container: el, style: 'mapbox://styles/mapbox/light-v11', center: OBREGON, zoom, cooperativeGestures: true });
 }
 function addPin(gl, map, point, kind, label, html, list) {
-  const node = document.createElement('div'); node.className = 'sa-map-pin ' + kind; node.textContent = label;
+  const node = document.createElement('div'); node.className = 'sa-map-pin ' + kind; node.innerHTML = kind === 'rider' ? '<span class="sa-map-rider-dot"><i></i></span>' : '<span class="sa-map-stop">'+esc(label)+'</span>';
   const marker = new gl.Marker({element:node,anchor:'bottom'}).setLngLat(point)
     .setPopup(new gl.Popup({offset:22,maxWidth:'280px'}).setHTML(html)).addTo(map);
   list.push(marker);
 }
 function clearPins(list) { list.forEach(x => x.remove()); list.length = 0; }
 function clearLines(map, list) {
-  if (map && map.isStyleLoaded()) list.forEach(id => { if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getSource(id)) map.removeSource(id); });
+  if (map && map.isStyleLoaded()) list.forEach(id => { if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getLayer(id+'-casing')) map.removeLayer(id+'-casing'); if (map.getSource(id)) map.removeSource(id); });
   list.length = 0;
 }
 async function geocode(address) {
@@ -76,9 +76,10 @@ async function route(points) {
 async function drawLine(map, points, id, list, color) {
   if (points.length < 2) return null;
   const result = await route(points); if (!result) return null; await ready(map);
-  if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getSource(id)) map.removeSource(id);
+  if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getLayer(id+'-casing')) map.removeLayer(id+'-casing'); if (map.getSource(id)) map.removeSource(id);
   map.addSource(id,{type:'geojson',data:{type:'Feature',properties:{},geometry:result.geometry}});
-  map.addLayer({id:id+'-line',type:'line',source:id,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':color,'line-width':5,'line-opacity':.88}});
+  map.addLayer({id:id+'-casing',type:'line',source:id,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#ffffff','line-width':12,'line-opacity':.96}});
+  map.addLayer({id:id+'-line',type:'line',source:id,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#246BFD','line-width':7,'line-opacity':1}});
   if (!list.includes(id)) list.push(id); return result;
 }
 function fit(map, points, zoom) {

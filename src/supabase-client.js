@@ -103,6 +103,23 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       }
       return request("/rest/v1/rpc/save_speed_arrow_rider_private_details",{method:"POST",body:JSON.stringify({p_bank_name:bankName,p_account_holder:accountHolder,p_clabe:clabe,p_profile_photo_path:photoPath})});
     },
+    async getMyRiderReferralDashboard() {
+      return request("/rest/v1/rpc/my_rider_referral_dashboard", { method: "POST", body: "{}" });
+    },
+    async applyMyRiderReferral(code) {
+      const clean=String(code||"").trim().toUpperCase();
+      if(!/^[A-Z0-9]{4,24}$/.test(clean)) throw new Error("El código de referido no tiene un formato válido.");
+      return request("/rest/v1/rpc/apply_my_rider_referral", { method:"POST", body:JSON.stringify({p_code:clean}) });
+    },
+    async adminListRiderReferrals() {
+      return request("/rest/v1/rpc/admin_list_rider_referrals", { method:"POST", body:"{}" });
+    },
+    async adminReviewRiderReferral(referralId,decision,notes=null) {
+      return request("/rest/v1/rpc/admin_review_rider_referral", { method:"POST", body:JSON.stringify({p_referral_id:referralId,p_decision:decision,p_notes:notes}) });
+    },
+    async adminPayRiderReferral(referralId,paymentReference=null) {
+      return request("/rest/v1/rpc/admin_pay_rider_referral", { method:"POST", body:JSON.stringify({p_referral_id:referralId,p_payment_reference:paymentReference}) });
+    },
     async signIn({ email, password }) {
       const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {
         method: "POST", headers: { apikey: safe.anonKey, "Content-Type": "application/json" },

@@ -48,3 +48,13 @@ footer{text-align:center;color:#a1aaba;font-size:9px;padding:13px;border-top:1px
 .dispatch-order-foot{align-items:center;border-top:1px solid var(--line);padding-top:10px}
 .dispatch-order-foot small{font-size:9px;color:var(--muted)}
 @media(max-width:650px){.dispatch-order-list{grid-template-columns:1fr}.dispatch-order-address{grid-template-columns:1fr}.dispatch-order-foot{align-items:flex-start;flex-direction:column}.dispatch-order-foot .btn{width:100%}}
+
+/* SPEED ARROW live maps */
+.sa-map{height:390px;width:100%;border-radius:10px;overflow:hidden;background:#e9eef5}
+.sa-admin-map-panel{padding:14px}
+.sa-map-fallback{padding:30px 14px;text-align:center;color:#64748b;font-size:12px}
+.sa-map-pin-wrap{background:transparent;border:0}
+.sa-map-pin{width:32px;height:32px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;color:#fff;font-weight:900;font-size:9px;border:3px solid white;box-shadow:0 2px 8px #0b1c3b55}
+.sa-map-pin.rider{background:#2563eb}.sa-map-pin.pickup{background:#16a36a}.sa-map-pin.drop{background:#f07832}
+.leaflet-container{font:12px Arial,sans-serif}
+@media(max-width:650px){.sa-map{height:330px}}

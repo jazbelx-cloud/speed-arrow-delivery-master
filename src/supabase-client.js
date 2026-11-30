@@ -153,6 +153,11 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       snapshot.fetchedAt = new Date().toISOString();
       return snapshot;
     },
+    async startDeliveryDispatch({orderId,ttlSeconds=45}) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId||""))) throw new Error("ID de pedido no válido.");
+      const ttl=Math.max(15,Math.min(Number(ttlSeconds)||45,180));
+      return request("/rest/v1/rpc/start_delivery_dispatch",{method:"POST",body:JSON.stringify({p_order_id:orderId,p_ttl_seconds:ttl})});
+    },
     async setRiderOperationalStatus({riderId,action,reason=null}) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(riderId||""))) throw new Error("ID de repartidor no válido.");
       if (!["suspend","reactivate"].includes(action)) throw new Error("Acción administrativa no válida.");

@@ -153,6 +153,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       snapshot.fetchedAt = new Date().toISOString();
       return snapshot;
     },
+    async manageMerchant(payload) { return request("/functions/v1/admin-merchant-management", { method:"POST", body:JSON.stringify(payload) }); },
     async loadMerchantIntegrations() {
       return request("/rest/v1/rpc/admin_list_merchant_integrations", { method: "POST", body: "{}" });
     },

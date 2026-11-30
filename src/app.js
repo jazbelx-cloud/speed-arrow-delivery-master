@@ -22,12 +22,19 @@ function table(headers,rows){return `<div class="tablebox"><div class="table-scr
 function row(cells){return `<tr>${cells.map((c,i)=>`<td>${i===0?`<strong>${c}</strong>`:c}</td>`).join("")}</tr>`}
 function merchantsOptions(selected=""){return db().merchants.map(m=>`<option value="${m.id}" ${m.id===selected?"selected":""}>${esc(m.name)}</option>`).join("")}
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
+function updateAdminAccessButton(){
+ const button=document.querySelector("#adminAccessBtn");if(!button)return;
+ const cfg=db().meta?.supabasePublicConfig;
+ if(sessionAccessToken&&adminSessionUser){button.textContent="Sesión activa · Cerrar";button.title="Cerrar la sesión administrativa actual";button.dataset.state="active";}
+ else if(cfg?.url&&cfg?.anonKey){button.textContent="Iniciar sesión";button.title="Abrir acceso administrativo";button.dataset.state="ready";}
+ else{button.textContent="Configurar acceso";button.title="Configurar la conexión Supabase en este dispositivo";button.dataset.state="setup";}
+}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
  const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
+ app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -647,5 +654,16 @@ app.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(b)
 app.addEventListener("input",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders()});
 app.addEventListener("change",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders();if(e.target.id==="riderProfile"){selectedRiderId=e.target.value;render()}if(e.target.id==="riderApplicationFilter"){riderApplicationFilter=e.target.value;refreshAdminRiders()}});
 function filterOrders(){const q=(document.querySelector("#orderSearch")?.value||"").toLowerCase(),f=document.querySelector("#orderFilter")?.value||"";const rows=db().orders.filter(o=>{const m=db().merchants.find(x=>x.id===o.merchantId)?.name||"";return(!f||o.status===f)&&[o.id,o.customer,m,o.destination].some(x=>String(x).toLowerCase().includes(q))});const list=document.querySelector("#orderList");if(list)list.innerHTML=orderCards(rows)}
+const adminAccessHeader=document.querySelector(".header-right");
+if(adminAccessHeader&&!document.querySelector("#adminAccessBtn")){
+ const button=document.createElement("button");button.id="adminAccessBtn";button.type="button";button.className="btn";button.style.cssText="white-space:nowrap;min-height:36px;padding:9px 12px;font-size:11px";
+ adminAccessHeader.prepend(button);
+ button.addEventListener("click",()=>{
+  if(sessionAccessToken&&adminSessionUser){if(confirm("¿Cerrar la sesión administrativa en este dispositivo?")){clearAdminSession();render();toast("Sesión administrativa cerrada.");}return;}
+  const cfg=db().meta?.supabasePublicConfig;
+  if(!cfg?.url||!cfg?.anonKey){currentView="settings";render();toast("Configura la URL y la clave pública de Supabase en este dispositivo para habilitar el inicio de sesión.");return;}
+  adminLogin();
+ });
+}
 render();
 restoreAdminSession();

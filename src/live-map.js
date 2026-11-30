@@ -94,6 +94,7 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
   const meta=document.getElementById('saRiderRouteMeta');
   try {
     const gl=await loadMapbox(); if(!document.getElementById(elementId))return;
+    if(riderMap && riderMap.getContainer()!==el){riderMap.remove();riderMap=null;clearPins(riderMarkers);riderLayers.length=0;}
     riderMap=createMap(gl,el,riderMap,13); await ready(riderMap);
     clearPins(riderMarkers); clearLines(riderMap,riderLayers);
     const points=[];
@@ -119,6 +120,7 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
   const el=document.getElementById(elementId); if(!el)return;
   try {
     const gl=await loadMapbox(); if(!document.getElementById(elementId))return;
+    if(adminMap && adminMap.getContainer()!==el){adminMap.remove();adminMap=null;clearPins(adminMarkers);adminLayers.length=0;}
     adminMap=createMap(gl,el,adminMap,12); await ready(adminMap);
     clearPins(adminMarkers); clearLines(adminMap,adminLayers);
     const points=[];

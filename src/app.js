@@ -7,7 +7,7 @@ import {evaluateLiveGrouping} from "./live-grouping.js";
 import {markAllNotificationsRead,unreadNotificationCount,notificationForAssignment,notificationForRejection,notificationForOrderStatus,notificationForRiderResponse} from "./notifications.js";
 import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents,recordSyncFailure} from "./sync-outbox.js";
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js?v=20261130-adapter-fix-1";
-import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-4";
+import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-5";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
 let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";

@@ -9,7 +9,7 @@ import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
+let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -80,7 +80,7 @@ function createIntegratedMerchant(){
    const result=await adapter.manageMerchant({action:"create_merchant",appCode:f.appCode,externalAccountId:f.externalAccountId,externalBranchId:f.externalBranchId,legalName:f.legalName,tradeName:f.tradeName,branchName:f.branchName,installationName:f.installationName,address:{formatted:f.address.trim(),city:"Ciudad Obregón",state:"Sonora",country:"MX"},contactName:f.contactName,contactPhone:f.contactPhone,environment:f.environment});
    remoteIntegrationSnapshot=null;
    setTimeout(()=>{if(currentView==="integrations")refreshAdminIntegrations({silent:true})},0);
-   toast("Negocio registrado como pendiente de aprobación.");
+   modalCompletionToast="Negocio registrado en Supabase como pendiente de aprobación.";
    return "";
   }catch(error){return "No se pudo registrar el negocio: "+(error.message||error)}
  });
@@ -321,7 +321,7 @@ function openModal(title,subtitle,fields,values={},onSave){
  modalRoot.innerHTML=`<div class="modal-backdrop"><form class="modal" id="dataForm"><h2>${title}</h2><p>${subtitle}</p><div class="form-grid">${fields.map(f=>`<div class="form-field ${f.full?"full":""}"><label for="${f.name}">${f.label}</label>${f.options?`<select id="${f.name}" name="${f.name}" ${f.required?"required":""}>${f.options.map(o=>`<option value="${esc(o.value)}" ${String(values[f.name]??f.value??"")===String(o.value)?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`:f.textarea?`<textarea id="${f.name}" name="${f.name}" rows="3" ${f.required?"required":""}>${esc(values[f.name]??"")}</textarea>`:f.type==="file"?`<input id="${f.name}" name="${f.name}" type="file" accept="${f.accept||""}" ${f.required?"required":""}>${f.help?`<small class="muted">${esc(f.help)}</small>`:""}`:`<input id="${f.name}" name="${f.name}" type="${f.type||"text"}" value="${esc(values[f.name]??"")}" ${f.required?"required":""} ${f.min!==undefined?`min="${f.min}"`:""} ${f.type==="number"?`step="any"`:""}>`}</div>`).join("")}</div><div class="modal-actions"><button type="button" class="btn secondary" id="cancelModal">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form></div>`;
  modalRoot.querySelector("#cancelModal").onclick=()=>modalRoot.innerHTML="";
  modalRoot.querySelector(".modal-backdrop").addEventListener("click",e=>{if(e.target.classList.contains("modal-backdrop"))modalRoot.innerHTML=""});
- modalRoot.querySelector("#dataForm").onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());const err=await onSave(data);if(err){toast(err);return}if(modalRoot.innerHTML){modalRoot.innerHTML="";render();toast("Cambios guardados en este dispositivo.")}};
+ modalRoot.querySelector("#dataForm").onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());const err=await onSave(data);if(err){toast(err);return}if(modalRoot.innerHTML){modalRoot.innerHTML="";render();toast(modalCompletionToast);modalCompletionToast="Cambios guardados en este dispositivo."}};
 }
 function newOrder(existing){
  const o=existing||{},d=db();

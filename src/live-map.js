@@ -1,62 +1,142 @@
-const OBREGON=[27.4936,-109.9380];
-let leafletPromise,riderMap=null,adminMap=null;const geocodeCache=new Map();
-function leaflet(){
- if(window.L)return Promise.resolve(window.L);
- if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
-  if(!document.querySelector('link[data-sa-leaflet]')){const l=document.createElement('link');l.rel='stylesheet';l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';l.dataset.saLeaflet='1';document.head.append(l)}
-  const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=()=>resolve(window.L);s.onerror=()=>reject(new Error('No se pudo cargar el mapa'));document.head.append(s)
- });
- return leafletPromise;
+const OBREGON = [-109.9380, 27.4936];
+let mapboxPromise, riderMap = null, adminMap = null;
+let riderMarkers = [], adminMarkers = [], riderLayers = [], adminLayers = [];
+const geocodeCache = new Map();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function readToken() {
+  const cookie = document.cookie.split('; ').find(x => x.startsWith('speed_arrow_mapbox_token='));
+  if (cookie) return decodeURIComponent(cookie.split('=').slice(1).join('='));
+  try { return localStorage.getItem('speed_arrow_mapbox_token') || ''; } catch { return ''; }
 }
-async function geocode(address){
- if(!address)return null;
- const cacheKey=typeof address==='string'?address:JSON.stringify(address);if(geocodeCache.has(cacheKey))return geocodeCache.get(cacheKey);
- const q=typeof address==='string'?address:[address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const a=await r.json();const point=a?.[0]?{lat:Number(a[0].lat),lng:Number(a[0].lon)}:null;geocodeCache.set(cacheKey,point);return point}catch{return null}
+function saveToken(token) {
+  const value = String(token || '').trim();
+  if (!value.startsWith('pk.')) throw new Error('El token debe ser un token público de Mapbox (pk.).');
+  try { localStorage.setItem('speed_arrow_mapbox_token', value); } catch {}
+  document.cookie = 'speed_arrow_mapbox_token=' + encodeURIComponent(value) + '; Domain=.ofertzone.com; Path=/; Max-Age=31536000; Secure; SameSite=Lax';
+  mapboxPromise = null;
 }
-function markerIcon(L,color,label){
- return L.divIcon({className:'sa-map-pin-wrap',html:'<div class="sa-map-pin '+color+'">'+label+'</div>',iconSize:[34,42],iconAnchor:[17,38]});
-}
-export async function mountRiderMap({elementId='saRiderMap',position=null,offers=[]}={}){
- const el=document.getElementById(elementId);if(!el)return;
- try{
-  const L=await leaflet();if(!document.getElementById(elementId))return;
-  if(riderMap){riderMap.remove();riderMap=null}
-  const map=L.map(el,{zoomControl:true}).setView(position?[position.lat,position.lng]:OBREGON,position?15:13);riderMap=map;
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-  const points=[];
-  if(position){L.marker([position.lat,position.lng],{icon:markerIcon(L,'rider','TÚ')}).addTo(map).bindPopup('Tu ubicación actual');points.push([position.lat,position.lng])}
-  const offer=offers[0],order=offer?.order;
-  if(order){
-   const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
-   if(pickup){L.marker([pickup.lat,pickup.lng],{icon:markerIcon(L,'pickup','R')}).addTo(map).bindPopup('Punto de recolección');points.push([pickup.lat,pickup.lng])}
-   if(drop){L.marker([drop.lat,drop.lng],{icon:markerIcon(L,'drop','E')}).addTo(map).bindPopup('Destino de entrega');points.push([drop.lat,drop.lng])}
-   if(points.length>=2){try{const coords=points.map(p=>p[1]+','+p[0]).join(';'),r=await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson');const j=await r.json();if(j.code==='Ok'&&j.routes?.[0]){L.geoJSON(j.routes[0].geometry,{style:{color:'#2868e8',weight:6,opacity:.88}}).addTo(map);const km=(j.routes[0].distance/1000).toFixed(2);const mins=Math.max(1,Math.round(j.routes[0].duration/60));const meta=document.getElementById('saRiderRouteMeta');if(meta)meta.textContent=km+' km · '+mins+' min estimados'}}catch{}}
+function getToken() {
+  let token = readToken();
+  if (!token && typeof window.prompt === 'function') {
+    token = window.prompt('Configura Mapbox. Pega tu token público (pk.) de Mapbox. Se guardará para los paneles SPEED ARROW en este navegador.');
+    if (token) saveToken(token);
   }
-  if(points.length)map.fitBounds(L.latLngBounds(points).pad(.18));
-  setTimeout(()=>map.invalidateSize(),150);
- }catch(e){el.innerHTML='<div class="sa-map-fallback">Mapa no disponible. Verifica tu conexión a internet.</div>'}
+  if (!token) throw new Error('Falta configurar el token público de Mapbox. Recarga para intentarlo de nuevo.');
+  return token;
 }
-export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=[]}={}){
- const el=document.getElementById(elementId);if(!el)return;
- try{
-  const L=await leaflet();if(!document.getElementById(elementId))return;
-  if(adminMap){adminMap.remove();adminMap=null}
-  const map=L.map(el).setView(OBREGON,12);adminMap=map;
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-  const pts=[];
-  for(const r of locations){if(!Number.isFinite(Number(r.latitude))||!Number.isFinite(Number(r.longitude)))continue;
-   const p=[Number(r.latitude),Number(r.longitude)];pts.push(p);
-   L.marker(p,{icon:markerIcon(L,'rider','SA')}).addTo(map).bindPopup('Repartidor · '+new Date(r.updated_at).toLocaleTimeString('es-MX')+'<br>Precisión ±'+Math.round(Number(r.accuracy_meters)||0)+' m');
-  }
-  const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
-  for(const order of active){
-   const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
-   if(pickup){const p=[pickup.lat,pickup.lng];pts.push(p);L.marker(p,{icon:markerIcon(L,'pickup','R')}).addTo(map).bindPopup('Recoger · '+String(order.order_code||order.id).slice(0,24))}
-   if(drop){const p=[drop.lat,drop.lng];pts.push(p);L.marker(p,{icon:markerIcon(L,'drop','E')}).addTo(map).bindPopup('Entregar · '+String(order.order_code||order.id).slice(0,24))}
-  }
-  if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.2));
-  const count=document.getElementById('saAdminMapCount');if(count)count.textContent=locations.length+' repartidor(es) con ubicación reciente';
-  setTimeout(()=>map.invalidateSize(),150);
- }catch(e){el.innerHTML='<div class="sa-map-fallback">Mapa no disponible. Verifica tu conexión a internet.</div>'}
+function loadMapbox() {
+  const token = getToken();
+  if (window.mapboxgl) { window.mapboxgl.accessToken = token; return Promise.resolve(window.mapboxgl); }
+  if (!mapboxPromise) mapboxPromise = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-sa-mapbox]')) {
+      const css = document.createElement('link'); css.rel = 'stylesheet';
+      css.href = 'https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css'; css.dataset.saMapbox = '1'; document.head.append(css);
+    }
+    const script = document.createElement('script');
+    script.src = 'https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js';
+    script.onload = () => { if (!window.mapboxgl) return reject(new Error('Mapbox GL JS no se pudo inicializar')); window.mapboxgl.accessToken = token; resolve(window.mapboxgl); };
+    script.onerror = () => reject(new Error('No se pudo cargar Mapbox. Revisa tu conexión.'));
+    document.head.append(script);
+  });
+  return mapboxPromise;
+}
+function ready(map) { return map.isStyleLoaded() ? Promise.resolve() : new Promise(resolve => map.once('load', resolve)); }
+function createMap(gl, el, current, zoom) {
+  if (current) { current.resize(); return current; }
+  return new gl.Map({ container: el, style: 'mapbox://styles/mapbox/streets-v12', center: OBREGON, zoom, cooperativeGestures: true });
+}
+function addPin(gl, map, point, kind, label, html, list) {
+  const node = document.createElement('div'); node.className = 'sa-map-pin ' + kind; node.textContent = label;
+  const marker = new gl.Marker({element:node,anchor:'bottom'}).setLngLat(point)
+    .setPopup(new gl.Popup({offset:22,maxWidth:'280px'}).setHTML(html)).addTo(map);
+  list.push(marker);
+}
+function clearPins(list) { list.forEach(x => x.remove()); list.length = 0; }
+function clearLines(map, list) {
+  if (map && map.isStyleLoaded()) list.forEach(id => { if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getSource(id)) map.removeSource(id); });
+  list.length = 0;
+}
+async function geocode(address) {
+  if (!address) return null;
+  const key = typeof address === 'string' ? address : JSON.stringify(address);
+  if (geocodeCache.has(key)) return geocodeCache.get(key);
+  const query = typeof address === 'string' ? address : [address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
+  try {
+    const url = 'https://api.mapbox.com/geocoding/v5/mapbox.places/'+encodeURIComponent(query)+'.json?country=mx&limit=1&proximity='+OBREGON.join(',')+'&access_token='+encodeURIComponent(getToken());
+    const res = await fetch(url); if (!res.ok) throw new Error('Geocodificación no disponible');
+    const data = await res.json(), point = data.features?.[0]?.center || null; geocodeCache.set(key,point); return point;
+  } catch { geocodeCache.set(key,null); return null; }
+}
+async function route(points) {
+  const coords = points.map(p => p.join(',')).join(';');
+  const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'+coords+'?geometries=geojson&overview=full&steps=false&access_token='+encodeURIComponent(getToken());
+  const res = await fetch(url); if (!res.ok) throw new Error('No se pudo calcular la ruta Mapbox');
+  const data = await res.json(); return data.code === 'Ok' ? data.routes?.[0] || null : null;
+}
+async function drawLine(map, points, id, list, color) {
+  if (points.length < 2) return null;
+  const result = await route(points); if (!result) return null; await ready(map);
+  if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getSource(id)) map.removeSource(id);
+  map.addSource(id,{type:'geojson',data:{type:'Feature',properties:{},geometry:result.geometry}});
+  map.addLayer({id:id+'-line',type:'line',source:id,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':color,'line-width':5,'line-opacity':.88}});
+  if (!list.includes(id)) list.push(id); return result;
+}
+function fit(map, points, zoom) {
+  if (!points.length) return map.setCenter(OBREGON),map.setZoom(zoom);
+  if (points.length===1) return map.flyTo({center:points[0],zoom:15});
+  const bounds = new window.mapboxgl.LngLatBounds(points[0],points[0]); points.slice(1).forEach(p=>bounds.extend(p));
+  map.fitBounds(bounds,{padding:55,maxZoom:15,duration:450});
+}
+function addressText(v) { if(!v)return 'Dirección por confirmar'; if(typeof v==='string')return v; return [v.address,v.street,v.reference,v.city].filter(Boolean).join(', ')||'Dirección por confirmar'; }
+
+export async function mountRiderMap({elementId='saRiderMap',position=null,offers=[]}={}) {
+  const el=document.getElementById(elementId); if(!el)return;
+  const meta=document.getElementById('saRiderRouteMeta');
+  try {
+    const gl=await loadMapbox(); if(!document.getElementById(elementId))return;
+    riderMap=createMap(gl,el,riderMap,13); await ready(riderMap);
+    clearPins(riderMarkers); clearLines(riderMap,riderLayers);
+    const points=[];
+    if(position && Number.isFinite(Number(position.lng)) && Number.isFinite(Number(position.lat))) {
+      const p=[Number(position.lng),Number(position.lat)]; points.push(p);
+      addPin(gl,riderMap,p,'rider','TÚ','<b>Tu ubicación actual</b>',riderMarkers);
+    }
+    const order=offers[0]?.order;
+    if(order) {
+      const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
+      if(pickup){points.push(pickup);addPin(gl,riderMap,pickup,'pickup','R','<b>Recoger pedido</b><br>'+esc(addressText(order.pickup_address)),riderMarkers);}
+      if(drop){points.push(drop);addPin(gl,riderMap,drop,'drop','E','<b>Entregar pedido</b><br>'+esc(addressText(order.delivery_address)),riderMarkers);}
+      const routePoints=[position?[Number(position.lng),Number(position.lat)]:null,pickup,drop].filter(Boolean);
+      if(routePoints.length>=2) {
+        try { const r=await drawLine(riderMap,routePoints,'sa-rider-route',riderLayers,'#2868e8'); if(meta)meta.textContent=r?(r.distance/1000).toFixed(2)+' km · '+Math.max(1,Math.round(r.duration/60))+' min estimados · Mapbox':'No se pudo calcular la ruta.'; }
+        catch(e){if(meta)meta.textContent=e.message;}
+      } else if(meta) meta.textContent='No hay suficientes ubicaciones verificables para trazar la ruta.';
+    } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la oferta.';
+    fit(riderMap,points,13); setTimeout(()=>riderMap?.resize(),120);
+  } catch(e) { el.innerHTML='<div class="sa-map-fallback">'+esc(e.message||'Mapa no disponible')+'</div>'; }
+}
+export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=[]}={}) {
+  const el=document.getElementById(elementId); if(!el)return;
+  try {
+    const gl=await loadMapbox(); if(!document.getElementById(elementId))return;
+    adminMap=createMap(gl,el,adminMap,12); await ready(adminMap);
+    clearPins(adminMarkers); clearLines(adminMap,adminLayers);
+    const points=[];
+    for(const loc of locations) {
+      const lat=Number(loc.latitude),lng=Number(loc.longitude); if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
+      const p=[lng,lat];points.push(p);
+      addPin(gl,adminMap,p,'rider','SA','<b>Repartidor en vivo</b><br>Actualizado: '+esc(loc.updated_at?new Date(loc.updated_at).toLocaleTimeString('es-MX'):'—')+'<br>Precisión GPS: ±'+Math.round(Number(loc.accuracy_meters)||0)+' m',adminMarkers);
+    }
+    const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
+    for(let i=0;i<active.length;i++) {
+      const order=active[i],pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
+      const label=String(order.order_code||order.id||'Pedido').slice(0,32),routePoints=[];
+      if(pickup){points.push(pickup);routePoints.push(pickup);addPin(gl,adminMap,pickup,'pickup','R','<b>Recoger · '+esc(label)+'</b><br>'+esc(addressText(order.pickup_address)),adminMarkers);}
+      if(drop){points.push(drop);routePoints.push(drop);addPin(gl,adminMap,drop,'drop','E','<b>Entregar · '+esc(label)+'</b><br>'+esc(addressText(order.delivery_address)),adminMarkers);}
+      if(routePoints.length>=2)try{await drawLine(adminMap,routePoints,'sa-admin-route-'+i,adminLayers,'#16a36a');}catch(e){console.warn('Ruta administrativa Mapbox:',e);}
+    }
+    fit(adminMap,points,12);
+    const count=document.getElementById('saAdminMapCount');if(count)count.textContent=locations.length+' repartidor(es) con ubicación reciente · '+active.length+' pedidos activos revisados';
+    setTimeout(()=>adminMap?.resize(),120);
+  } catch(e) { el.innerHTML='<div class="sa-map-fallback">'+esc(e.message||'Mapa no disponible')+'</div>'; }
 }

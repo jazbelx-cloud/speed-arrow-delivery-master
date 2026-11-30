@@ -140,8 +140,8 @@ function serverDispatchView(){
   const busy=o.status==="searching_rider";
   return `<article class="dispatch-order-card"><div class="dispatch-order-head"><div><strong>${esc(o.order_code||o.id)}</strong><p>${esc(o.recipient_name||"Destinatario sin nombre")} · ${esc(o.recipient_phone||"Sin teléfono")}</p></div>${pill(o.status==="searching_rider"?"Buscando repartidor":o.status==="scheduled"?"Programado":"Pendiente",busy?"amber":"gray")}</div><div class="dispatch-order-address"><div><small>Origen</small><span>${esc(pickup||"No especificado")}</span></div><div><small>Destino</small><span>${esc(destination||"No especificado")}</span></div></div><div class="dispatch-order-foot"><small>${o.scheduled_at?"Programado: "+new Date(o.scheduled_at).toLocaleString("es-MX"):"Listo para despacho"}</small><button class="btn ${busy?"secondary":""} small" data-action="admin-start-dispatch" data-id="${o.id}">${busy?"Continuar búsqueda":"Buscar repartidor"}</button></div></article>`;
  }).join("");
- const activeRows=active.map(o=>row([esc(o.order_code||o.id),pill(o.status,statusClass(o.status)),esc(riders.find(r=>r.id===o.assigned_rider_id)?.legal_name||"Sin asignar"),esc(vehicles.find(v=>v.id===o.assigned_vehicle_id)?.registration_number||"Sin vehículo")]));
- return `<div class="panel"><div class="record-head"><div><h3>Centro de despacho · Supabase</h3><p class="muted">Pedidos pendientes: ${eligible.length} · operaciones validadas por servidor</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div><div class="stats">${[[ "Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length ],["Disponibles",riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available").length],["Vehículos activos",vehicles.filter(v=>v.status==="active"&&v.route_enabled).length],["Rutas activas",routes.filter(r=>!["completed","cancelled"].includes(r.status)).length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><h4>Pedidos listos para asignación</h4><div class="dispatch-order-list">${cards||'<div class="empty">No hay pedidos pendientes de asignación.</div>'}</div><h4>Pedidos en operación</h4>${table(["Pedido","Estado","Repartidor","Vehículo"],activeRows)}<p class="muted">Al iniciar la búsqueda, Supabase construye la cola con repartidores aprobados y vehículos elegibles. Se envía una oferta al repartidor; la asignación definitiva ocurre cuando este la acepta. No se asigna directamente desde el panel.</p></div>`;
+ const activeRows=active.map(o=>row([esc(o.order_code||o.id),pill(o.status,statusClass(o.status)),esc(riders.find(r=>r.id===o.assigned_rider_id)?.legal_name||"Sin asignar"),esc(vehicles.find(v=>v.id===o.assigned_vehicle_id)?.registration_number||"Sin vehículo"),`<button class="btn secondary small" data-action="admin-monitor-dispatch" data-id="${o.id}">Ver ofertas</button>`]));
+ return `<div class="panel"><div class="record-head"><div><h3>Centro de despacho · Supabase</h3><p class="muted">Pedidos pendientes: ${eligible.length} · operaciones validadas por servidor</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div><div class="stats">${[[ "Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length ],["Disponibles",riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available").length],["Vehículos activos",vehicles.filter(v=>v.status==="active"&&v.route_enabled).length],["Rutas activas",routes.filter(r=>!["completed","cancelled"].includes(r.status)).length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><h4>Pedidos listos para asignación</h4><div class="dispatch-order-list">${cards||'<div class="empty">No hay pedidos pendientes de asignación.</div>'}</div><h4>Pedidos en operación</h4>${table(["Pedido","Estado","Repartidor","Vehículo","Seguimiento"],activeRows)}<p class="muted">Al iniciar la búsqueda, Supabase construye la cola con repartidores aprobados y vehículos elegibles. Se envía una oferta al repartidor; la asignación definitiva ocurre cuando este la acepta. No se asigna directamente desde el panel.</p></div>`;
 }
 function dispatch(){
  if(sessionAccessToken&&adminSessionUser)return `${intro("Centro de despacho","Supervisa la cola real de pedidos y la capacidad de la flota.")}${serverDispatchView()}`;
@@ -221,6 +221,18 @@ async function adminLogin(){
  });
 }
 async function refreshAdminRiders(options={}){try{const adapter=await ensureAdminSession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await adapter.loadOperationalSnapshot();render();if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
+async function monitorAdminDispatch(orderId){
+ if(!sessionAccessToken||!adminSessionUser){toast("Inicia sesión como administrador.");return;}
+ try{
+  const adapter=await ensureAdminSession();
+  const result=await adapter.monitorOrderOffers(orderId);
+  const order=result?.order||{};
+  const offers=result?.offers||[];
+  const labels={pending:"Pendiente",accepted:"Aceptada",rejected:"Rechazada",expired:"Vencida",withdrawn:"Retirada",superseded:"Sustituida"};
+  const details=offers.length?offers.map((o,i)=>`${i+1}. ${labels[o.status]||o.status} · ${o.offered_at?new Date(o.offered_at).toLocaleTimeString("es-MX"):""}${o.response_reason?" · "+o.response_reason:""}`).join("\\n"):"Todavía no hay ofertas registradas para este pedido.";
+  alert(`Seguimiento de ${order.order_code||order.id||"pedido"}\\nEstado: ${order.status||"—"}\\n\\n${details}`);
+ }catch(error){toast("No se pudo consultar el seguimiento: "+(error.message||error));}
+}
 async function startAdminDispatch(orderId){
  if(!sessionAccessToken||!adminSessionUser){toast("Inicia sesión como administrador para despachar.");return;}
  if(!confirm("¿Iniciar la búsqueda de repartidor para este pedido? Supabase validará perfil, disponibilidad, vehículo y capacidad. Se enviará una oferta; no se asignará hasta que el repartidor la acepte."))return;
@@ -550,6 +562,7 @@ function handleAction(a){
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "admin-rider-status":requestAdminRiderStatus(id,a.dataset.status);break;
  case "admin-start-dispatch":startAdminDispatch(id);break;
+ case "admin-monitor-dispatch":monitorAdminDispatch(id);break;
  case "new-rider":editRider();break;
  case "edit-rider":editRider(db().riders.find(r=>r.id===id));break;
  case "toggle-rider":update(s=>{const r=s.riders.find(x=>x.id===id);r.active=!r.active;if(!r.active)r.status="offline";addActivity(s,`Repartidor ${id} ${r.active?"activado":"suspendido"}`,r.name)});render();toast("Estado del repartidor actualizado.");break;

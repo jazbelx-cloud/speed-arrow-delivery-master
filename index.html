@@ -2,11 +2,8 @@
 <html lang="es">
 <head>
 <script>
-if (location.hostname === 'speedarrow.ofertzone.com') {
-  fetch('/rider.html', { cache: 'no-store' })
-    .then(response => { if (!response.ok) throw new Error('No se pudo cargar el portal'); return response.text(); })
-    .then(markup => { document.open(); document.write(markup); document.close(); })
-    .catch(() => { document.body.innerHTML = '<main style="font:16px sans-serif;padding:24px">No se pudo cargar el portal de repartidores. Recarga la página.</main>'; });
+if (['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(location.hostname)) {
+  location.replace('/rider.html');
 }
 </script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

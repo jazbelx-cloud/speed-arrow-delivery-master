@@ -69,3 +69,6 @@ footer{text-align:center;color:#a1aaba;font-size:9px;padding:13px;border-top:1px
 .integration-key{background:#f5f7fb;padding:7px;border-radius:6px}
 
 .sa-admin-live-map{margin:18px 0 22px;padding:16px;border:1px solid #e4eaf2;border-radius:16px;background:#fff}.sa-admin-live-map .record-head{align-items:center;gap:12px}.sa-admin-live-map .record-head h3{margin:0 0 4px}.sa-admin-map{width:100%;height:min(58vh,520px);min-height:360px;border-radius:13px;overflow:hidden;background:#edf2f8}.sa-admin-live-map #saAdminMapCount{white-space:nowrap}@media(max-width:600px){.sa-admin-live-map{padding:11px}.sa-admin-map{height:54vh;min-height:320px}.sa-admin-live-map .record-head{display:block}.sa-admin-live-map #saAdminMapCount{display:inline-flex;margin:8px 0}}
+
+.sa-admin-map{display:block!important;width:100%!important;height:420px!important;min-height:420px!important;position:relative!important;overflow:hidden!important;border-radius:13px!important;background:#e8eef6!important}
+.sa-admin-map canvas{display:block!important;max-width:none!important}

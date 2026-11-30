@@ -456,6 +456,7 @@ function handleAction(a){
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
+ case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-logout":stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "new-rider":editRider();break;

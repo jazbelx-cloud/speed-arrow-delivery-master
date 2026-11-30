@@ -126,9 +126,9 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
     } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la oferta.';
     fit(riderMap,points,13); setTimeout(()=>riderMap?.resize(),120);
   } catch(e) {
-    if(adminMap){adminMap.remove();adminMap=null;}
+    if(riderMap){riderMap.remove();riderMap=null;}
     el.innerHTML='<div class="sa-map-fallback" role="status"><strong>Mapa no disponible</strong><br>'+esc(e.message||'No se pudo inicializar Mapbox.')+'</div>';
-    const count=document.getElementById('saAdminMapCount');if(count)count.textContent='No se pudo cargar el mapa';
+    if(meta)meta.textContent='No se pudo cargar el mapa.';
   }
 }
 export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=[]}={}) {
@@ -142,7 +142,7 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
     for(const loc of locations) {
       const lat=Number(loc.latitude??loc.lat??loc.position?.latitude),lng=Number(loc.longitude??loc.lng??loc.position?.longitude); if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
       const p=[lng,lat];points.push(p);
-      addPin(gl,adminMap,p,'rider','SA','<b>Repartidor en vivo</b><br>Actualizado: '+esc(loc.updated_at?new Date(loc.updated_at).toLocaleTimeString('es-MX'):'—')+'<br>Precisión GPS: ±'+Math.round(Number(loc.accuracy_meters)||0)+' m',adminMarkers);
+      addPin(gl,adminMap,p,'rider','SA','<b>'+esc(loc.rider_name||'Repartidor')+'</b><br>Estado: En vivo<br>Actualizado: '+esc(loc.updated_at?new Date(loc.updated_at).toLocaleTimeString('es-MX'):'—')+'<br>Precisión GPS: ±'+Math.round(Number(loc.accuracy_meters)||0)+' m',adminMarkers);
     }
     const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
     for(let i=0;i<active.length;i++) {
@@ -155,5 +155,9 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
     fit(adminMap,points,12);
     const count=document.getElementById('saAdminMapCount');if(count)count.textContent=locations.length+' repartidor(es) con ubicación reciente · '+active.length+' pedidos activos revisados';
     requestAnimationFrame(()=>adminMap?.resize());setTimeout(()=>adminMap?.resize(),350);setTimeout(()=>adminMap?.resize(),900);
-  } catch(e) { el.innerHTML='<div class="sa-map-fallback">'+esc(e.message||'Mapa no disponible')+'</div>'; }
+  } catch(e) {
+    if(adminMap){adminMap.remove();adminMap=null;}
+    el.innerHTML='<div class="sa-map-fallback" role="status"><strong>Mapa no disponible</strong><br>'+esc(e.message||'No se pudo inicializar Mapbox.')+'</div>';
+    const count=document.getElementById('saAdminMapCount');if(count)count.textContent='No se pudo cargar el mapa';
+  }
 }

@@ -40,7 +40,17 @@ function loadMapbox() {
   });
   return mapboxPromise;
 }
-function ready(map) { return map.isStyleLoaded() ? Promise.resolve() : new Promise(resolve => map.once('load', resolve)); }
+function ready(map) {
+  if (map.isStyleLoaded()) return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    let settled=false;
+    const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);map.off('load',onLoad);map.off('error',onError);fn(value);};
+    const onLoad=()=>finish(resolve);
+    const onError=(event)=>{if(!map.isStyleLoaded())finish(reject,new Error(event?.error?.message||'Mapbox no pudo cargar el mapa. Verifica token, permisos y conexión.'));};
+    const timer=setTimeout(()=>finish(reject,new Error('Mapbox tardó demasiado en cargar. Revisa conexión y permisos del token.')),18000);
+    map.once('load',onLoad);map.on('error',onError);
+  });
+}
 function createMap(gl, el, current, zoom) {
   if (current) { current.resize(); return current; }
   return new gl.Map({ container: el, style: 'mapbox://styles/mapbox/light-v11', center: OBREGON, zoom, cooperativeGestures: true });
@@ -115,7 +125,11 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
       } else if(meta) meta.textContent='No hay suficientes ubicaciones verificables para trazar la ruta.';
     } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la oferta.';
     fit(riderMap,points,13); setTimeout(()=>riderMap?.resize(),120);
-  } catch(e) { el.innerHTML='<div class="sa-map-fallback">'+esc(e.message||'Mapa no disponible')+'</div>'; }
+  } catch(e) {
+    if(adminMap){adminMap.remove();adminMap=null;}
+    el.innerHTML='<div class="sa-map-fallback" role="status"><strong>Mapa no disponible</strong><br>'+esc(e.message||'No se pudo inicializar Mapbox.')+'</div>';
+    const count=document.getElementById('saAdminMapCount');if(count)count.textContent='No se pudo cargar el mapa';
+  }
 }
 export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=[]}={}) {
   const el=document.getElementById(elementId); if(!el)return;

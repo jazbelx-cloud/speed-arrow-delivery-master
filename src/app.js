@@ -7,7 +7,7 @@ import {evaluateLiveGrouping} from "./live-grouping.js";
 import {markAllNotificationsRead,unreadNotificationCount,notificationForAssignment,notificationForRejection,notificationForOrderStatus,notificationForRiderResponse} from "./notifications.js";
 import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents,recordSyncFailure} from "./sync-outbox.js";
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js?v=20261130-adapter-fix-1";
-import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-2";
+import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-3";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
 let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
@@ -315,16 +315,17 @@ async function refreshAdminLiveMap(force=false){
  adminMapLoading=(async()=>{
   try{
    const cfg=db().meta?.supabasePublicConfig;
-   const response=await fetch(cfg.url+"/functions/v1/rider-location",{method:"GET",headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken}});
+   const countBefore=document.getElementById("saAdminMapCount");if(countBefore)countBefore.textContent="Conectando mapa…";
+   const response=await fetch(cfg.url+"/functions/v1/rider-location",{method:"GET",headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken},cache:"no-store"});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(payload.message||payload.error||"No se pudieron consultar ubicaciones GPS.");
    const snapshot=remoteOpsSnapshot||{};
    await mountAdminMap({locations:payload.locations||[],orders:(snapshot.orders||[]).filter(o=>!["delivered","completed","cancelled"].includes(o.status))});
    const count=document.getElementById("saAdminMapCount");
-   if(count)count.textContent=(payload.locations||[]).length+" repartidor(es) con GPS reciente";
+   if(count)count.textContent=(payload.locations||[]).length ? (payload.locations.length+" repartidor(es) con GPS reciente") : "Sin GPS reciente · mapa centrado en Ciudad Obregón";
    requestAnimationFrame(()=>{const mapEl=document.getElementById("saAdminMap");if(mapEl){mapEl.style.height="420px";mapEl.style.minHeight="420px";mapEl.style.display="block";}});
    adminMapLastRefresh=Date.now();
-  }catch(error){const count=document.getElementById("saAdminMapCount");if(count)count.textContent="Mapa temporalmente no disponible";console.warn("Mapa operativo SPEED ARROW:",error)}
+  }catch(error){const count=document.getElementById("saAdminMapCount");if(count)count.textContent="Error de conexión GPS/mapa";const mapEl=document.getElementById("saAdminMap");if(mapEl)mapEl.innerHTML='<div class="sa-map-fallback">No se pudo consultar la ubicación de los repartidores.<br>'+esc(error.message||"Error de conexión")+'</div>';console.warn("Mapa operativo SPEED ARROW:",error)}
   finally{adminMapLoading=null}
  })();
  return adminMapLoading;

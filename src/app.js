@@ -81,9 +81,9 @@ function createIntegratedMerchant(){
   {name:"address",label:"Dirección completa",required:true,full:true},
   {name:"contactName",label:"Nombre de contacto"},
   {name:"contactPhone",label:"Teléfono de contacto",type:"tel"},
-  {name:"environment",label:"Entorno inicial",required:true,options:[{value:"sandbox",label:"Pruebas (sandbox)"},{value:"production",label:"Producción"}]}
+  {name:"environment",label:"Entorno operativo",required:true,options:[{value:"production",label:"Producción"}]}
  ];
- openModal("Registrar negocio para SPEED ARROW","El registro crea el comercio y su primera sucursal en estado pendiente. No activa el servicio ni emite credenciales.",fields,{appCode:"rice_box_pos",environment:"sandbox"},async f=>{
+ openModal("Registrar negocio para SPEED ARROW","El registro crea el comercio y su primera sucursal en PRODUCCIÓN, en estado pendiente. No activa el servicio ni emite credenciales.",fields,{appCode:"rice_box_pos",environment:"production"},async f=>{
   try{
    const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
    await adapter.verifySession();

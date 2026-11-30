@@ -122,6 +122,9 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     async adminListRiderReferrals() {
       return request("/rest/v1/rpc/admin_list_rider_referrals", { method:"POST", body:"{}" });
     },
+    async adminListRiderReferralEvents(referralId=null) {
+      return request("/rest/v1/rpc/admin_list_rider_referral_events", { method:"POST", body:JSON.stringify({p_referral_id:referralId}) });
+    },
     async adminReviewRiderReferral(referralId,decision,notes=null) {
       return request("/rest/v1/rpc/admin_review_rider_referral", { method:"POST", body:JSON.stringify({p_referral_id:referralId,p_decision:decision,p_notes:notes}) });
     },

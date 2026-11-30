@@ -49,7 +49,7 @@ function integrationsView(){
  const snap=remoteIntegrationSnapshot||{},items=snap.data||[],apps=snap.apps||[];
  const cards=items.map(x=>`<div class="record"><div class="record-head"><div><h3>${esc(x.trade_name||x.legal_name||"Negocio sin nombre")}</h3><p class="muted">${esc(x.branch_name||"Sucursal")} · ${esc(x.app_name||x.app_code||"Aplicación")}</p></div>${pill(x.installation_status||x.status||"—",statusClass(x.installation_status||x.status))}</div>
  <div class="kv"><div>Razón social<b>${esc(x.legal_name||"—")}</b></div><div>Comercio<b>${esc(x.trade_name||"—")}</b></div><div>Estado del negocio<b>${esc(x.status||"—")}</b></div><div>Estado de sucursal<b>${esc(x.branch_status||"—")}</b></div><div>Entorno<b>${esc(x.environment||"—")}</b></div><div>Credenciales<b>${(x.credentials||[]).filter(c=>c.status==="active").length} activas</b></div><div>Dispositivos<b>${(x.devices||[]).length}</b></div><div>Dirección<b>${esc(x.address?.formatted||"No registrada")}</b></div></div>
- <div class="record-actions">${x.installation_status==="pending"?`<button class="btn" data-action="approve-integrated-merchant" data-id="${esc(x.installation_id)}" data-merchant-id="${esc(x.id)}">Aprobar y activar</button>`:""}<span class="muted">ID sucursal: ${esc(x.branch_id||"—")}</span></div></div>`).join("");
+ <div class="record-actions">${x.installation_status==="pending"?`<button class="btn" data-action="approve-integrated-merchant" data-id="${esc(x.installation_id)}" data-merchant-id="${esc(x.id)}">Aprobar y activar</button>`:x.status==="active"&&x.branch_status==="active"&&!(x.credentials||[]).some(c=>c.status==="active")?`<button class="btn" data-action="issue-integrated-credential" data-id="${esc(x.installation_id)}" data-merchant-id="${esc(x.id)}" data-name="${esc(x.trade_name||x.legal_name||"Negocio")}">Emitir credencial API</button>`:""}<span class="muted">ID sucursal: ${esc(x.branch_id||"—")}</span></div></div>`).join("");
  return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Registro central, sucursales, instalaciones, dispositivos y credenciales.</p></div><div class="actions"><button class="btn" data-action="new-integrated-merchant">＋ Registrar negocio</button><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div></div>
  ${snap.error?`<div class="notice warning">${esc(snap.error)}</div>`:""}
  <div class="stats"><div class="stat"><small>Negocios</small><strong>${(snap.merchants||[]).length}</strong></div><div class="stat"><small>Instalaciones</small><strong>${items.length}</strong></div><div class="stat"><small>Pendientes de aprobación</small><strong>${items.filter(x=>x.installation_status==="pending").length}</strong></div><div class="stat"><small>Aplicaciones</small><strong>${apps.length}</strong></div></div>
@@ -61,6 +61,22 @@ function integrationsView(){
 
 
 
+async function issueIntegratedCredential(installationId,merchantId,merchantName){
+ if(!sessionAccessToken||!adminSessionUser)return toast("La sesión administrativa no está disponible.");
+ if(!confirm(`¿Emitir una credencial API de PRODUCCIÓN para ${merchantName}? Tendrá únicamente permisos para cotizar, crear y consultar entregas. La clave completa se mostrará una sola vez.`))return;
+ try{
+  const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
+  await adapter.verifySession();
+  const response=await adapter.manageMerchant({action:"issue_credential",installationId,scopes:["deliveries:quote","deliveries:create","deliveries:read"]});
+  const issued=response?.result;
+  if(!response?.success||!issued?.api_key||!issued?.credential_id)throw new Error("El servidor no devolvió una credencial válida.");
+  remoteIntegrationSnapshot=null;
+  modalRoot.innerHTML=`<div class="modal-backdrop"><section class="modal"><h2>Credencial API emitida</h2><p>Esta clave de producción solo se muestra ahora. Cópiala y guárdala en el gestor seguro de secretos del POS. No la compartas por chat ni la publiques.</p><div class="notice"><strong>API Key</strong><code style="display:block;overflow-wrap:anywhere;user-select:all">${esc(issued.api_key)}</code></div><p class="muted">Prefijo: ${esc(issued.key_prefix)} · ID credencial: ${esc(issued.credential_id)}</p><div class="modal-actions"><button type="button" class="btn secondary" id="closeIssuedCredential">Cerrar</button><button type="button" class="btn" id="copyIssuedCredential">Copiar clave</button></div></section></div>`;
+  modalRoot.querySelector("#copyIssuedCredential").onclick=async()=>{try{await navigator.clipboard.writeText(issued.api_key);toast("Clave copiada. Guárdala de forma segura.");}catch{toast("No se pudo copiar automáticamente; selecciona y copia la clave manualmente.");}};
+  modalRoot.querySelector("#closeIssuedCredential").onclick=()=>{modalRoot.innerHTML="";refreshAdminIntegrations({silent:true});};
+  toast("Credencial de producción emitida. Guárdala ahora; no volverá a mostrarse.");
+ }catch(error){toast("No se pudo emitir la credencial: "+(error.message||error));}
+}
 async function approveIntegratedMerchant(installationId,merchantId){
  if(!sessionAccessToken||!adminSessionUser)return toast("La sesión administrativa no está disponible.");
  if(!confirm("¿Aprobar y activar este negocio, su sucursal y la instalación seleccionada?"))return;
@@ -508,6 +524,7 @@ function handleAction(a){
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "new-integrated-merchant":createIntegratedMerchant();break;
  case "approve-integrated-merchant":approveIntegratedMerchant(id,a.dataset.merchantId);break;
+ case "issue-integrated-credential":issueIntegratedCredential(id,a.dataset.merchantId,a.dataset.name);break;
  case "admin-logout":clearAdminSession();render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "new-rider":editRider();break;

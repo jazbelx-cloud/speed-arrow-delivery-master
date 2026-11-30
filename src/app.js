@@ -10,7 +10,7 @@ import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-
 import {mountAdminMap} from "./live-map.js?v=20261130-mapbox-2";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",sessionRefreshToken="",sessionExpiresAt=null,remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
+let currentView="overview",toastTimer,adminRefreshTimer=null,selectedRiderId="",sessionAccessToken="",sessionRefreshToken="",sessionExpiresAt=null,remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null;
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -24,10 +24,10 @@ function merchantsOptions(selected=""){return db().merchants.map(m=>`<option val
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();
 }
 
 async function refreshAdminLiveMap(){
@@ -301,6 +301,33 @@ function merchants(){
  const d=db();
  return `${intro("Comercios afiliados","Administra comercios y registra coordenadas verificadas para calcular rutas.","new-merchant","Agregar comercio")}${table(["ID","Comercio","Tipo","Zona","Coordenadas","Estado","Acción"],d.merchants.map(m=>row([m.id,m.name,m.type,m.zone,coordinateLabel(m.latitude,m.longitude),pill(m.active?"Activo":"Suspendido",m.active?"green":"red"),`<button class="btn secondary small" data-action="edit-merchant" data-id="${m.id}">Editar</button>`])))}`;
 }
+async function refreshAdminIntegrations(options={}){
+ try{
+  const adapter=await ensureAdminSession();
+  remoteIntegrationSnapshot=await adapter.loadMerchantIntegrations();
+  if(currentView==="integrations")render();
+  if(!options.silent)toast("Cartera de negocios e integraciones actualizada.");
+ }catch(error){
+  remoteIntegrationSnapshot={error:String(error.message||error),merchants:[],apps:[]};
+  if(currentView==="integrations")render();
+  if(!options.silent)toast("No se pudo consultar el módulo: "+(error.message||error));
+ }
+}
+function integrationsView(){
+ if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Inicia sesión con tu cuenta administrativa para consultar la cartera real.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
+ const s=remoteIntegrationSnapshot||{},merchants=s.merchants||[],apps=s.apps||[];
+ const installations=merchants.flatMap(m=>(m.locations||[]).flatMap(l=>l.installations||[]));
+ const credentials=installations.flatMap(x=>x.credentials||[]);
+ const devices=installations.flatMap(x=>x.devices||[]);
+ const statusLabel=x=>({active:"Activo",pending:"Pendiente",suspended:"Suspendido",revoked:"Revocado",closed:"Cerrado",inactive:"Inactiva"})[x]||x||"—";
+ const rows=merchants.map(m=>{
+  const locations=m.locations||[],ins=locations.flatMap(l=>l.installations||[]);
+  return row([`<strong>${esc(m.trade_name)}</strong><small class="muted">${esc(m.legal_name)}</small>`,pill(statusLabel(m.status),m.status==="active"?"green":m.status==="suspended"?"red":"amber"),String(locations.length),String(ins.length),ins.length?ins.map(x=>esc(x.app_name)+" · "+statusLabel(x.status)).join("<br>"):"Sin integración"]);
+ });
+ const appRows=apps.map(x=>row([esc(x.display_name),esc(x.app_code),pill(statusLabel(x.status),x.status==="active"?"green":"amber")]));
+ const locationCards=merchants.flatMap(m=>(m.locations||[]).map(l=>`<article class="integration-card"><div class="integration-head"><div><strong>${esc(m.trade_name)} · ${esc(l.name)}</strong><p>${esc(m.legal_name)}</p></div>${pill(statusLabel(l.status),l.status==="active"?"green":"amber")}</div><p class="muted">${esc([l.contact_name,l.contact_phone].filter(Boolean).join(" · ")||"Sin contacto registrado")}</p>${(l.installations||[]).map(x=>`<div class="integration-install"><div class="integration-head"><strong>${esc(x.app_name)} · ${esc(x.installation_name)}</strong>${pill(statusLabel(x.status),x.status==="active"?"green":"amber")}</div><small>${esc(x.environment)} · ${esc(x.app_code)} · ${x.credentials.length} credencial(es) · ${x.devices.length} dispositivo(s)</small>${x.credentials.map(k=>`<p class="integration-key">${esc(k.key_prefix)}… · ${pill(statusLabel(k.status),k.status==="active"?"green":"amber")} · scopes: ${esc((k.scopes||[]).join(", "))}</p>`).join("")}${x.devices.map(d=>`<p class="muted">Dispositivo: ${esc(d.device_name||"Sin nombre")} · ${pill(statusLabel(d.status),d.status==="active"?"green":"amber")} · Última actividad: ${d.last_seen_at?new Date(d.last_seen_at).toLocaleString("es-MX"):"Sin actividad"}</p>`).join("")}</div>`).join("")||'<p class="muted">Sucursal sin instalación vinculada.</p>'}</article>`));
+ return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · datos reales</h3><p class="muted">Consulta administrativa protegida · ${s.fetched_at? "Actualizado "+new Date(s.fetched_at).toLocaleString("es-MX"):"Esperando consulta"}</p></div><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div>${s.error?`<div class="notice warning">${esc(s.error)}</div>`:""}<div class="stats">${[["Comercios",merchants.length],["Sucursales",merchants.reduce((n,m)=>n+(m.locations||[]).length,0)],["Instalaciones",installations.length],["Credenciales activas",credentials.filter(x=>x.status==="active").length],["Dispositivos",devices.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><h4>Aplicaciones disponibles</h4>${table(["Aplicación","Código","Estado"],appRows)}<h4>Cartera de comercios</h4>${table(["Negocio","Estado","Sucursales","Instalaciones","Conexiones"],rows)}<h4>Detalle por sucursal</h4><div class="integration-list">${locationCards.join("")||'<div class="empty">Todavía no hay comercios registrados en Supabase.</div>'}</div><p class="muted">Por seguridad, esta vista nunca muestra tokens completos ni hashes de credenciales. La emisión, rotación, revocación y aprobación se habilitarán mediante operaciones administrativas con auditoría.</p></div>`;
+}
 function serverVehiclesView(){
  const s=remoteOpsSnapshot||{},items=s.vehicles||[],riders=s.riders||[];
  const riderName=id=>riders.find(r=>r.id===id)?.legal_name||"Sin repartidor vinculado";
@@ -572,6 +599,7 @@ function handleAction(a){
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
+ case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-logout":stopAdminAutoRefresh();clearAdminSession();adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "admin-rider-status":requestAdminRiderStatus(id,a.dataset.status);break;

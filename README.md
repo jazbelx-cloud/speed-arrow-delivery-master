@@ -155,11 +155,11 @@ La interfaz incluye ahora un acceso administrativo mediante correo/contraseña d
 
 ## Mapa operativo en vivo · 29 nov 2026
 
-- El portal del repartidor incluye un mapa OpenStreetMap/Leaflet con posición GPS del dispositivo, punto de recogida y destino de la primera oferta pendiente. El repartidor debe estar aprobado, conectado y conceder permiso de ubicación.
+- El portal del repartidor incluye un mapa Mapbox GL JS con posición GPS del dispositivo, punto de recogida, destino y ruta calculada por Mapbox Directions para la primera oferta pendiente. El repartidor debe estar aprobado, conectado y conceder permiso de ubicación.
 - La posición se envía a `POST /functions/v1/rider-location` como JWT autenticado. El endpoint deriva el perfil desde `auth.uid()`; no acepta un `rider_id` enviado por el navegador.
-- El panel administrativo consulta `GET /functions/v1/rider-location`. La función valida el rol mediante `admin_list_rider_applications('approved')` y devuelve únicamente posiciones recientes de los IDs aprobados dentro del ámbito de la organización.
+- El panel administrativo consulta `GET /functions/v1/rider-location`. La función valida el rol mediante `admin_list_rider_applications('approved')` y devuelve únicamente posiciones recientes de los IDs aprobados dentro del ámbito de la organización. El mapa muestra repartidores, recogidas, destinos y rutas de pedidos activos.
 - Las ubicaciones con más de 120 segundos no se muestran como actuales. Al desconectarse el repartidor deja de publicarse GPS.
 - Persistencia: tabla `rider_live_locations`, RLS activado, sin permisos para `anon` ni `authenticated`; acceso únicamente mediante Edge Function con `service_role`.
-- Mapas base y rutas: OpenStreetMap + Leaflet y OSRM público para dibujar rutas orientativas. No se usa token Mapbox. El cálculo de rutas depende de disponibilidad del proveedor público; no sustituye una navegación turn-by-turn.
+- Mapas base, geocodificación y rutas: Mapbox GL JS, Mapbox Geocoding y Mapbox Directions. El token público se solicita una vez al abrir el mapa y se guarda en una cookie compartida por los subdominios `*.ofertzone.com` del navegador; no se incluye en el repositorio. La ruta es orientativa y no sustituye una navegación turn-by-turn.
 - Migración `202611290004_speed_arrow_live_rider_locations.sql` aplicada al proyecto SPEED ARROW `vznwhugakgeqxruhjldn`; Edge Function `rider-location` desplegada ACTIVE con `verify_jwt=true`.
 - La integración de interfaz está en `main`. Falta comprobarla en navegador con una cuenta real de repartidor aprobado y otra de administrador; hasta esa prueba no se declara validada end-to-end.

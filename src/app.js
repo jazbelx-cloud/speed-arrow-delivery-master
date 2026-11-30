@@ -35,7 +35,7 @@ async function refreshAdminIntegrations(options={}){
   const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
   await adapter.verifySession();
   const result=await adapter.loadMerchantIntegrations();
-  remoteIntegrationSnapshot={data:Array.isArray(result)?result:(result?.data||[]),fetchedAt:new Date().toISOString()};
+  const merchants=Array.isArray(result?.merchants)?result.merchants:[];remoteIntegrationSnapshot={data:merchants.flatMap(m=>(m.locations||[]).flatMap(l=>(l.installations||[]).map(ins=>({...m,branch_id:l.id,branch_name:l.name,branch_status:l.status,address:l.address,installation_id:ins.id,app_code:ins.app_code,app_name:ins.app_name,installation_name:ins.installation_name,environment:ins.environment,installation_status:ins.status,credentials:ins.credentials||[],devices:ins.devices||[]})))),merchants,apps:result?.apps||[],fetchedAt:result?.fetched_at||new Date().toISOString()};
   if(currentView==="integrations")render();
   if(!options.silent)toast("Integraciones actualizadas desde Supabase.");
  }catch(error){
@@ -46,17 +46,27 @@ async function refreshAdminIntegrations(options={}){
 }
 function integrationsView(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Conecta tu sesión administrativa para consultar el registro oficial de aplicaciones y comercios.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>`;
- const snap=remoteIntegrationSnapshot||{},items=snap.data||[];
- const addButton=`<button class="btn" data-action="new-integrated-merchant">＋ Registrar negocio</button>`;
- const rows=items.map(x=>row([esc(x.trade_name||x.merchant_name||x.display_name||x.legal_name||"—"),esc(x.app_name||x.application_name||x.app_code||"—"),pill(x.status||"—",statusClass(x.status)),esc(x.branch_name||x.location_name||"—")]));
- return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Consulta de solo lectura · sesión administrativa verificada</p></div><div class="actions">${addButton}<button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div></div>
+ const snap=remoteIntegrationSnapshot||{},items=snap.data||[],apps=snap.apps||[];
+ const cards=items.map(x=>`<div class="record"><div class="record-head"><div><h3>${esc(x.trade_name||x.legal_name||"Negocio sin nombre")}</h3><p class="muted">${esc(x.branch_name||"Sucursal")} · ${esc(x.app_name||x.app_code||"Aplicación")}</p></div>${pill(x.installation_status||x.status||"—",statusClass(x.installation_status||x.status))}</div>
+ <div class="kv"><div>Razón social<b>${esc(x.legal_name||"—")}</b></div><div>Comercio<b>${esc(x.trade_name||"—")}</b></div><div>Estado del negocio<b>${esc(x.status||"—")}</b></div><div>Estado de sucursal<b>${esc(x.branch_status||"—")}</b></div><div>Entorno<b>${esc(x.environment||"—")}</b></div><div>Credenciales<b>${(x.credentials||[]).filter(c=>c.status==="active").length} activas</b></div><div>Dispositivos<b>${(x.devices||[]).length}</b></div><div>Dirección<b>${esc(x.address?.formatted||"No registrada")}</b></div></div>
+ <div class="record-actions">${x.installation_status==="pending"?`<button class="btn" data-action="approve-integrated-merchant" data-id="${esc(x.installation_id)}" data-merchant-id="${esc(x.id)}">Aprobar y activar</button>`:""}<span class="muted">ID sucursal: ${esc(x.branch_id||"—")}</span></div></div>`).join("");
+ return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Registro central, sucursales, instalaciones, dispositivos y credenciales.</p></div><div class="actions"><button class="btn" data-action="new-integrated-merchant">＋ Registrar negocio</button><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div></div>
  ${snap.error?`<div class="notice warning">${esc(snap.error)}</div>`:""}
- <div class="stats"><div class="stat"><small>Registros de integración</small><strong>${items.length}</strong></div><div class="stat"><small>Última consulta</small><strong>${snap.fetchedAt?new Date(snap.fetchedAt).toLocaleTimeString("es-MX"):"—"}</strong></div></div>
- <h4>Registro de negocios conectados</h4>${table(["Negocio","Aplicación","Estado","Sucursal"],rows)}
- <p class="muted">Los negocios nuevos se registran como pendientes. La activación y emisión de credenciales requieren aprobación administrativa.</p></div>`;
+ <div class="stats"><div class="stat"><small>Negocios</small><strong>${(snap.merchants||[]).length}</strong></div><div class="stat"><small>Instalaciones</small><strong>${items.length}</strong></div><div class="stat"><small>Pendientes de aprobación</small><strong>${items.filter(x=>x.installation_status==="pending").length}</strong></div><div class="stat"><small>Aplicaciones</small><strong>${apps.length}</strong></div></div>
+ <p class="muted">Última consulta: ${snap.fetchedAt?new Date(snap.fetchedAt).toLocaleString("es-MX"):"—"} · Actualización automática cada 15 s mientras esta sección está abierta.</p>
+ <h4>Aplicaciones disponibles</h4>${apps.length?table(["Código","Aplicación","Estado"],apps.map(x=>row([esc(x.app_code),esc(x.display_name),pill(x.status,statusClass(x.status))]))):'<div class="empty">No hay aplicaciones registradas.</div>'}
+ <h4>Registro de negocios y sucursales</h4>${cards||'<div class="empty">Todavía no hay instalaciones registradas en Supabase.</div>'}
+ <p class="muted">La aprobación activa el negocio, su sucursal y la instalación. La emisión de credenciales API se gestiona como una operación separada y auditada.</p></div>`;
 }
 
 
+
+async function approveIntegratedMerchant(installationId,merchantId){
+ if(!sessionAccessToken||!adminSessionUser)return toast("La sesión administrativa no está disponible.");
+ if(!confirm("¿Aprobar y activar este negocio, su sucursal y la instalación seleccionada?"))return;
+ try{const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();await adapter.manageMerchant({action:"approve",merchantId,installationId});remoteIntegrationSnapshot=null;await refreshAdminIntegrations({silent:true});toast("Negocio, sucursal e instalación activados. La credencial API aún no se ha emitido.");}
+ catch(error){toast("No se pudo aprobar el negocio: "+(error.message||error));}
+}
 function createIntegratedMerchant(){
  const cfg=db().meta?.supabasePublicConfig;
  if(!sessionAccessToken||!adminSessionUser||!cfg){toast("Inicia sesión y configura Supabase antes de registrar.");return}
@@ -203,7 +213,7 @@ function clearAdminSession(){try{localStorage.removeItem(ADMIN_SESSION_KEY)}catc
 async function renewAdminSession(){if(adminRenewPromise)return adminRenewPromise;if(!adminRefreshToken)return false;adminRenewPromise=(async()=>{const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey)throw new Error("Falta la configuración de Supabase.");const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-refresh-token-placeholder-000000000000000000000000000000"});const renewed=await adapter.refreshSession(adminRefreshToken);const nextAccess=renewed.accessToken,nextRefresh=renewed.refreshToken,nextExpiry=Number(renewed.expiresAt||0)*1000;const authed=createDeliverySupabaseAdapter({config:cfg,accessToken:nextAccess});const verified=await authed.verifySession();sessionAccessToken=nextAccess;adminRefreshToken=nextRefresh;adminSessionExpiresAt=nextExpiry;adminSessionUser=verified;saveAdminSession();scheduleAdminSessionRefresh();return true})().finally(()=>{adminRenewPromise=null});return adminRenewPromise}
 function scheduleAdminSessionRefresh(){if(adminSessionRefreshTimer)clearTimeout(adminSessionRefreshTimer);if(!adminRefreshToken)return;const untilExpiry=adminSessionExpiresAt?adminSessionExpiresAt-Date.now():3600000;const delay=Math.max(60000,Math.min(untilExpiry-120000,45*60*1000));adminSessionRefreshTimer=setTimeout(async()=>{try{await renewAdminSession();if(sessionAccessToken)await refreshAdminRiders({silent:true})}catch(error){toast("No se pudo renovar la sesión. Vuelve a iniciar sesión.");clearAdminSession();render()}},delay)}
 async function restoreAdminSession(){if(sessionAccessToken&&adminSessionUser)return true;if(adminRestorePromise)return adminRestorePromise;adminRestorePromise=(async()=>{try{const raw=localStorage.getItem(ADMIN_SESSION_KEY);if(!raw)return;const saved=JSON.parse(raw);const cfg=db().meta?.supabasePublicConfig;if(!saved?.refreshToken||!cfg?.url||saved.projectUrl&&saved.projectUrl!==cfg.url){clearAdminSession();return}adminRefreshToken=saved.refreshToken;await renewAdminSession();await refreshAdminRiders({silent:true});startAdminAutoRefresh();render()}catch(error){if(/invalid.*refresh|refresh token.*(expired|not found|already used)|session_not_found/i.test(String(error?.message||error))){clearAdminSession();toast("La sesión fue revocada. Inicia sesión nuevamente.")}else{toast("Conexión temporalmente inestable. Conservamos la sesión e intentaremos reconectar.");setTimeout(()=>restoreAdminSession(),5000)}}finally{adminRestorePromise=null}})();return adminRestorePromise}
-function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if(sessionAccessToken&&!document.hidden)refreshAdminRiders({silent:true})},15000)}
+function startAdminAutoRefresh(){stopAdminAutoRefresh();adminRefreshTimer=setInterval(()=>{if(sessionAccessToken&&!document.hidden){refreshAdminRiders({silent:true});if(currentView==="integrations")refreshAdminIntegrations({silent:true})}},15000)}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&adminRefreshToken&&adminSessionExpiresAt&&adminSessionExpiresAt-Date.now()<2*60*1000)renewAdminSession().catch(()=>toast("Reconectando sesión; no se cerró."))});
 window.addEventListener("pageshow",()=>{if(adminRefreshToken&&!sessionAccessToken)restoreAdminSession();else if(adminRefreshToken&&adminSessionExpiresAt&&adminSessionExpiresAt-Date.now()<2*60*1000)renewAdminSession().catch(()=>toast("Reconectando sesión; no se cerró."))});
 async function adminLogin(){
@@ -497,6 +507,7 @@ function handleAction(a){
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "new-integrated-merchant":createIntegratedMerchant();break;
+ case "approve-integrated-merchant":approveIntegratedMerchant(id,a.dataset.merchantId);break;
  case "admin-logout":clearAdminSession();render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "new-rider":editRider();break;

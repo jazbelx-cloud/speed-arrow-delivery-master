@@ -104,3 +104,13 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}
   .header-right{gap:5px}
   .local-tag{white-space:normal;text-align:center}
 }
+
+/* Mobile admin tables and last-known GPS markers */
+.sa-map-pin.rider-stale{background:#94a3b8!important;border-color:#fff!important}
+.sa-map-pin.rider-stale .sa-map-rider-dot i{background:#64748b!important;box-shadow:0 0 0 5px #64748b35!important}
+@media(max-width:650px){
+ .table-scroll table{min-width:0!important;width:100%!important;table-layout:fixed}
+ .table-scroll th,.table-scroll td{padding:9px 6px!important;font-size:9px!important;white-space:normal!important;overflow-wrap:anywhere;word-break:normal}
+ .table-scroll th{letter-spacing:0;font-size:8px!important}
+ .tablebox{overflow:hidden}
+}

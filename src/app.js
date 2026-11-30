@@ -9,7 +9,7 @@ import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -23,10 +23,10 @@ function merchantsOptions(selected=""){return db().merchants.map(m=>`<option val
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -58,6 +58,27 @@ async function refreshAdminReferrals(options={}) {
   if(currentView==="referrals")render();
   if(!options.silent)toast("No se pudieron consultar los referidos: "+(error.message||error));
  }
+}
+async function refreshAdminSettlements(options={}){
+ try{
+  if(!sessionAccessToken||!adminSessionUser)throw new Error("Inicia sesión como administrador.");
+  const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
+  await adapter.verifySession();
+  remoteSettlementSnapshot=await adapter.adminRiderSettlementPreview();
+  remoteSettlementSnapshot.fetchedAt=new Date().toISOString();
+  if(currentView==="settlements")render();
+  if(!options.silent)toast("Corte de liquidaciones actualizado.");
+ }catch(error){
+  remoteSettlementSnapshot={success:false,riders:[],summary:{},error:String(error.message||error)};
+  if(currentView==="settlements")render();
+  if(!options.silent)toast("No se pudo consultar el corte: "+(error.message||error));
+ }
+}
+function settlementsView(){
+ if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Liquidaciones</h3><p class="muted">Inicia sesión como administrador para consultar el corte.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
+ const snap=remoteSettlementSnapshot||{},s=snap.summary||{},items=snap.riders||[];
+ const rows=items.map(x=>row([esc(x.rider_name||"—"),String(x.delivery_count||0),money(x.approved_delivery_mxn),money(x.approved_market_bonus_mxn),money(x.referrals_approved_mxn),money(x.approved_to_settle_mxn),Number(x.referrals_review_count||0)>0?'<span class="muted">'+x.referrals_review_count+' por revisar · '+money(x.referrals_review_mxn)+'</span>':"—"]));
+ return '<div class="panel"><div class="record-head"><div><h3>Corte de liquidaciones</h3><p class="muted">Estado de cuenta por repartidor. Solo se incluyen como liquidables los importes aprobados.</p></div><button class="btn secondary small" data-action="admin-settlements-refresh">Actualizar corte</button></div>'+(snap.error?'<div class="notice warning">'+esc(snap.error)+'</div>':"")+'<div class="stats"><div class="stat"><small>Entregas aprobadas</small><strong>'+money(s.delivery_approved_mxn)+'</strong></div><div class="stat"><small>Bonos Market aprobados</small><strong>'+money(s.market_bonus_approved_mxn)+'</strong></div><div class="stat"><small>Referidos aprobados</small><strong>'+money(s.referrals_approved_mxn)+'</strong></div><div class="stat"><small>Total por liquidar</small><strong>'+money(s.approved_to_settle_mxn)+'</strong></div></div><div class="stats"><div class="stat"><small>Entregas por revisar</small><strong>'+money(s.delivery_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos por revisar</small><strong>'+money(s.referrals_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos ya pagados</small><strong>'+money(s.referrals_paid_mxn)+'</strong></div><div class="stat"><small>Repartidores en corte</small><strong>'+Number(items.length)+'</strong></div></div><p class="muted">Última consulta: '+(snap.fetchedAt?new Date(snap.fetchedAt).toLocaleString("es-MX"):"—")+'</p>'+table(["Repartidor","Entregas","Pago entregas","Bono Market","Referidos aprobados","Total por liquidar","Pendiente de revisión"],rows)+'<div class="notice warning">Corte preliminar: no ejecuta transferencias ni marca pagos. Los pagos de entregas requieren acumulaciones aprobadas; la política de compensación sigue en borrador y no hay acumulaciones registradas actualmente.</div></div>';
 }
 function referralsView(){
  if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Programa de referidos</h3><p class="muted">Inicia sesión como administrador para revisar incentivos.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
@@ -573,6 +594,7 @@ function handleAction(a){
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
+ case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;
  case "referral-filter":referralFilter=a.dataset.filter||"all";render();break;
  case "review-referral":reviewReferral(id,a.dataset.decision);break;
  case "pay-referral":payReferral(id);break;

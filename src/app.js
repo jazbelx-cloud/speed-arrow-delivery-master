@@ -26,8 +26,21 @@ function render(){
  const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");
+ app.innerHTML=views[currentView]();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();
 }
+
+async function refreshAdminLiveMap(){
+ const el=document.getElementById("saAdminMap");if(!el)return;
+ const cfg=db().meta?.supabasePublicConfig;
+ if(!cfg?.url||!cfg?.anonKey||!sessionAccessToken){el.innerHTML='<div class="sa-map-fallback">Inicia sesión para consultar el mapa operativo.</div>';return}
+ try{
+  const response=await fetch(cfg.url+"/functions/v1/rider-location",{headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken}});
+  const body=await response.json();if(!response.ok)throw new Error(body.error||"No se pudieron consultar ubicaciones");
+  await mountAdminMap({locations:body.locations||[]});
+  const count=document.getElementById("saAdminMapCount");if(count)count.textContent=(body.locations||[]).length+" repartidor(es) con ubicación reciente · consulta "+new Date(body.fetchedAt).toLocaleTimeString("es-MX");
+ }catch(error){el.innerHTML='<div class="sa-map-fallback">Mapa pendiente de configurar: '+esc(error.message||error)+'</div>'}
+}
+
 function remoteOperationsPanel(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Centro operativo · datos reales</h3><p class="muted">Inicia sesión como administrador para consultar los registros reales de Supabase.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
  const s=remoteOpsSnapshot||{},riders=s.riders||[],orders=s.orders||[],routes=s.routes||[],offers=s.offers||[];
@@ -35,7 +48,7 @@ function remoteOperationsPanel(){
  const availableRiders=riders.filter(r=>r.onboarding_status==="approved"&&r.availability_status==="available");
  const orderRows=orders.slice(0,6).map(o=>row([esc(o.order_code||o.id),pill(o.status||"—",statusClass(o.status)),esc(o.assigned_rider_id||"Sin asignar"),o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—"]));
  const riderRows=riders.slice(0,6).map(r=>row([esc(r.legal_name||"Sin nombre"),pill(r.onboarding_status||"—",r.onboarding_status==="approved"?"green":"amber"),pill(r.availability_status||"—",statusClass(r.availability_status)),esc(r.phone||"—")]));
- return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
+ return `<div class="panel"><div class="record-head"><div><h3>Centro operativo · datos reales de Supabase</h3><p class="muted">Sesión: ${esc(adminSessionUser.email||adminSessionUser.userId)} · actualización automática cada 15 s · solo lectura</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar ahora</button></div><div class="stats">${[[ "Pedidos activos",activeOrders.length ],["Repartidores aprobados",riders.filter(r=>r.onboarding_status==="approved").length],["Disponibles",availableRiders.length],["Rutas",routes.length],["Ofertas",offers.length]].map(x=>`<div class="stat"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("")}</div><div class="panel sa-admin-map-panel"><div class="record-head"><div><h3>Mapa en vivo · repartidores</h3><p id="saAdminMapCount" class="muted">Consultando ubicaciones recientes…</p></div><span class="pill green">GPS</span></div><div id="saAdminMap" class="sa-map"></div><p class="muted">Solo se muestran ubicaciones recibidas en los últimos 120 segundos.</p></div><div class="grid"><div><h4>Pedidos recientes · servidor</h4>${table(["Pedido","Estado","Repartidor","Solicitado"],orderRows)}</div><div><h4>Repartidores · servidor</h4>${table(["Nombre","Registro","Disponibilidad","Teléfono"],riderRows)}</div></div><p class="muted">Última consulta: ${s.fetchedAt?new Date(s.fetchedAt).toLocaleString("es-MX"):"Esperando primera consulta"} · ${s.fetchedAt?"Datos consultados con la sesión autenticada":"Sin datos cargados"}</p></div>`;
 }
 function overview(){
  const d=db(),active=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length,avail=d.riders.filter(r=>r.active&&r.status==="available").length,rev=d.orders.filter(o=>o.status==="delivered").reduce((a,o)=>a+Number(o.amount),0);

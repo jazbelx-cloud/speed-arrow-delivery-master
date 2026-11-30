@@ -9,7 +9,7 @@ import {enqueueSyncEvent,pendingSyncEvents,exportSyncBatch,acknowledgeSyncEvents
 import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-client.js";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -23,10 +23,10 @@ function merchantsOptions(selected=""){return db().merchants.map(m=>`<option val
 function ridersOptions(selected=""){return db().riders.filter(r=>r.active&&r.status==="available").map(r=>`<option value="${r.id}" ${r.id===selected?"selected":""}>${esc(r.name)} · ${r.id}</option>`).join("")}
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=(views[currentView]||overview)();document.querySelector("#sidebar").classList.remove("open");if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -43,6 +43,40 @@ async function refreshAdminIntegrations(options={}){
   if(currentView==="integrations")render();
   if(!options.silent)toast("No se pudieron consultar las integraciones: "+(error?.message||error));
  }
+}
+async function refreshAdminReferrals(options={}) {
+ try {
+  if(!sessionAccessToken||!adminSessionUser) throw new Error("Inicia sesión como administrador.");
+  const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
+  await adapter.verifySession();
+  remoteReferralSnapshot=await adapter.adminListRiderReferrals();
+  remoteReferralSnapshot.fetchedAt=new Date().toISOString();
+  if(currentView==="referrals")render();
+  if(!options.silent)toast("Referidos actualizados.");
+ } catch(error) {
+  remoteReferralSnapshot={success:false,referrals:[],error:String(error.message||error)};
+  if(currentView==="referrals")render();
+  if(!options.silent)toast("No se pudieron consultar los referidos: "+(error.message||error));
+ }
+}
+function referralsView(){
+ if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Programa de referidos</h3><p class="muted">Inicia sesión como administrador para revisar incentivos.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
+ const snap=remoteReferralSnapshot||{},items=snap.referrals||[];
+ const statusLabel={registered:"Registrado",active:"En progreso",qualified:"Calificado",approved:"Aprobado para pago",paid:"Pagado",rejected:"Rechazado"};
+ const rows=items.map(x=>row([esc(x.referrer_name||"—"),esc(x.referred_name||"—"),Number(x.completed_deliveries||0)+" / "+Number(x.target||10),pill(statusLabel[x.status]||x.status,statusClass(x.status)),money(x.reward_mxn),x.status==="qualified"?'<button class="btn small" data-action="review-referral" data-id="'+esc(x.referral_id)+'" data-decision="approve">Aprobar</button> <button class="btn secondary small" data-action="review-referral" data-id="'+esc(x.referral_id)+'" data-decision="reject">Rechazar</button>':x.status==="approved"?'<button class="btn small" data-action="pay-referral" data-id="'+esc(x.referral_id)+'">Registrar pago</button>':esc(x.payment_reference||"—")]));
+ return '<div class="panel"><div class="record-head"><div><h3>Programa de referidos</h3><p class="muted">Incentivo interno de $100 MXN al completar 10 entregas. Revisión administrativa obligatoria.</p></div><button class="btn secondary small" data-action="admin-referrals-refresh">Actualizar</button></div>'+(snap.error?'<div class="notice warning">'+esc(snap.error)+'</div>':"")+'<div class="stats"><div class="stat"><small>Referidos</small><strong>'+items.length+'</strong></div><div class="stat"><small>Por revisar</small><strong>'+items.filter(x=>x.status==="qualified").length+'</strong></div><div class="stat"><small>Aprobados</small><strong>'+items.filter(x=>x.status==="approved").length+'</strong></div><div class="stat"><small>Pagados</small><strong>'+items.filter(x=>x.status==="paid").length+'</strong></div></div><p class="muted">Última consulta: '+(snap.fetchedAt?new Date(snap.fetchedAt).toLocaleString("es-MX"):"—")+'</p>'+table(["Quien invita","Repartidor referido","Entregas","Estado","Incentivo","Acción / referencia"],rows)+'</div>';
+}
+async function reviewReferral(id,decision){
+ const note=prompt(decision==="approve"?"Nota de aprobación (opcional):":"Motivo del rechazo (opcional):")||null;
+ if(decision==="reject"&&!note?.trim())return toast("Escribe el motivo del rechazo.");
+ if(!confirm(decision==="approve"?"¿Aprobar el incentivo de $100 MXN?":"¿Rechazar este incentivo?"))return;
+ try{const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.adminReviewRiderReferral(id,decision,note);await refreshAdminReferrals({silent:true});toast(decision==="approve"?"Incentivo aprobado.":"Incentivo rechazado.");}catch(error){toast("No se pudo revisar: "+error.message)}
+}
+async function payReferral(id){
+ const reference=prompt("Referencia del pago (folio o comprobante; obligatorio):");
+ if(!reference?.trim())return;
+ if(!confirm("Confirma que el incentivo de $100 MXN ya fue pagado fuera del sistema. ¿Registrar el pago?"))return;
+ try{const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.adminPayRiderReferral(id,reference.trim());await refreshAdminReferrals({silent:true});toast("Pago registrado en el historial.");}catch(error){toast("No se pudo registrar el pago: "+error.message)}
 }
 function integrationsView(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Conecta tu sesión administrativa para consultar el registro oficial de aplicaciones y comercios.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>`;
@@ -522,6 +556,9 @@ function handleAction(a){
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
+ case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
+ case "review-referral":reviewReferral(id,a.dataset.decision);break;
+ case "pay-referral":payReferral(id);break;
  case "new-integrated-merchant":createIntegratedMerchant();break;
  case "approve-integrated-merchant":approveIntegratedMerchant(id,a.dataset.merchantId);break;
  case "issue-integrated-credential":issueIntegratedCredential(id,a.dataset.merchantId,a.dataset.name);break;

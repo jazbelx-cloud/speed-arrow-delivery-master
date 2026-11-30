@@ -47,12 +47,43 @@ async function refreshAdminIntegrations(options={}){
 function integrationsView(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Negocios e integraciones</h3><p class="muted">Conecta tu sesión administrativa para consultar el registro oficial de aplicaciones y comercios.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>`;
  const snap=remoteIntegrationSnapshot||{},items=snap.data||[];
+ const addButton=`<button class="btn" data-action="new-integrated-merchant">＋ Registrar negocio</button>`;
  const rows=items.map(x=>row([esc(x.trade_name||x.merchant_name||x.display_name||x.legal_name||"—"),esc(x.app_name||x.application_name||x.app_code||"—"),pill(x.status||"—",statusClass(x.status)),esc(x.branch_name||x.location_name||"—")]));
- return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Consulta de solo lectura · sesión administrativa verificada</p></div><button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div>
+ return `<div class="panel"><div class="record-head"><div><h3>Negocios e integraciones · Supabase</h3><p class="muted">Consulta de solo lectura · sesión administrativa verificada</p></div><div class="actions">${addButton}<button class="btn secondary small" data-action="admin-integrations-refresh">Actualizar</button></div></div>
  ${snap.error?`<div class="notice warning">${esc(snap.error)}</div>`:""}
  <div class="stats"><div class="stat"><small>Registros de integración</small><strong>${items.length}</strong></div><div class="stat"><small>Última consulta</small><strong>${snap.fetchedAt?new Date(snap.fetchedAt).toLocaleTimeString("es-MX"):"—"}</strong></div></div>
  <h4>Registro de negocios conectados</h4>${table(["Negocio","Aplicación","Estado","Sucursal"],rows)}
- <p class="muted">Esta primera vista es de consulta. Las altas, aprobaciones y emisión de credenciales se habilitarán después de validar el contrato y los permisos del servidor.</p></div>`;
+ <p class="muted">Los negocios nuevos se registran como pendientes. La activación y emisión de credenciales requieren aprobación administrativa.</p></div>`;
+}
+
+
+function createIntegratedMerchant(){
+ const cfg=db().meta?.supabasePublicConfig;
+ if(!sessionAccessToken||!adminSessionUser||!cfg){toast("Inicia sesión y configura Supabase antes de registrar.");return}
+ const fields=[
+  {name:"appCode",label:"Aplicación",required:true,options:[{value:"rice_box_pos",label:"Rice Box POS"},{value:"ofertzone",label:"OfertZone"}]},
+  {name:"legalName",label:"Razón social",required:true},
+  {name:"tradeName",label:"Nombre comercial",required:true},
+  {name:"branchName",label:"Nombre de sucursal",required:true},
+  {name:"installationName",label:"Nombre de instalación",required:true,full:true},
+  {name:"externalAccountId",label:"ID externo de cuenta (POS/Market)",required:true,full:true},
+  {name:"externalBranchId",label:"ID externo de sucursal",required:true,full:true},
+  {name:"address",label:"Dirección completa",required:true,full:true},
+  {name:"contactName",label:"Nombre de contacto"},
+  {name:"contactPhone",label:"Teléfono de contacto",type:"tel"},
+  {name:"environment",label:"Entorno inicial",required:true,options:[{value:"sandbox",label:"Pruebas (sandbox)"},{value:"production",label:"Producción"}]}
+ ];
+ openModal("Registrar negocio para SPEED ARROW","El registro crea el comercio y su primera sucursal en estado pendiente. No activa el servicio ni emite credenciales.",fields,{appCode:"rice_box_pos",environment:"sandbox"},async f=>{
+  try{
+   const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
+   await adapter.verifySession();
+   const result=await adapter.manageMerchant({action:"create_merchant",appCode:f.appCode,externalAccountId:f.externalAccountId,externalBranchId:f.externalBranchId,legalName:f.legalName,tradeName:f.tradeName,branchName:f.branchName,installationName:f.installationName,address:{formatted:f.address.trim(),city:"Ciudad Obregón",state:"Sonora",country:"MX"},contactName:f.contactName,contactPhone:f.contactPhone,environment:f.environment});
+   remoteIntegrationSnapshot=null;
+   setTimeout(()=>{if(currentView==="integrations")refreshAdminIntegrations({silent:true})},0);
+   toast("Negocio registrado como pendiente de aprobación.");
+   return "";
+  }catch(error){return "No se pudo registrar el negocio: "+(error.message||error)}
+ });
 }
 
 function remoteOperationsPanel(){
@@ -457,6 +488,7 @@ function handleAction(a){
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
+ case "new-integrated-merchant":createIntegratedMerchant();break;
  case "admin-logout":stopAdminAutoRefresh();sessionAccessToken="";adminSessionUser=null;remoteRiderApplications=[];remoteOpsSnapshot=null;render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
  case "new-rider":editRider();break;

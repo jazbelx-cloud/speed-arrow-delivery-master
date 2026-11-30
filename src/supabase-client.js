@@ -153,6 +153,9 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       snapshot.fetchedAt = new Date().toISOString();
       return snapshot;
     },
+    async loadMerchantIntegrations() {
+      return request("/rest/v1/rpc/admin_list_merchant_integrations", { method: "POST", body: "{}" });
+    },
     async startDeliveryDispatch({orderId,ttlSeconds=45}) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId||""))) throw new Error("ID de pedido no válido.");
       const ttl=Math.max(15,Math.min(Number(ttlSeconds)||45,180));

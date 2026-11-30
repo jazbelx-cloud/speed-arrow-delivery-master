@@ -1,32 +1,25 @@
 const OBREGON = [-109.9380, 27.4936];
-let mapboxPromise, riderMap = null, adminMap = null;
+let mapboxPromise, mapTokenPromise, riderMap = null, adminMap = null;
 let riderMarkers = [], adminMarkers = [], riderLayers = [], adminLayers = [];
 const geocodeCache = new Map();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function readToken() {
-  const cookie = document.cookie.split('; ').find(x => x.startsWith('speed_arrow_mapbox_token='));
-  if (cookie) return decodeURIComponent(cookie.split('=').slice(1).join('='));
-  try { return localStorage.getItem('speed_arrow_mapbox_token') || ''; } catch { return ''; }
-}
-function saveToken(token) {
-  const value = String(token || '').trim();
-  if (!value.startsWith('pk.')) throw new Error('El token debe ser un token público de Mapbox (pk.).');
-  try { localStorage.setItem('speed_arrow_mapbox_token', value); } catch {}
-  document.cookie = 'speed_arrow_mapbox_token=' + encodeURIComponent(value) + '; Domain=.ofertzone.com; Path=/; Max-Age=31536000; Secure; SameSite=Lax';
-  mapboxPromise = null;
-}
-function getToken() {
-  let token = readToken();
-  if (!token && typeof window.prompt === 'function') {
-    token = window.prompt('Configura Mapbox. Pega tu token público (pk.) de Mapbox. Se guardará para los paneles SPEED ARROW en este navegador.');
-    if (token) saveToken(token);
+async function getToken() {
+  if (!mapTokenPromise) {
+    mapTokenPromise = fetch('/api/map-config', { method: 'GET', cache: 'no-store', credentials: 'same-origin' })
+      .then(async response => {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || typeof body?.mapboxToken !== 'string' || !body.mapboxToken.startsWith('pk.')) {
+          throw new Error(body?.error || 'No se pudo obtener la configuración central de mapas.');
+        }
+        return body.mapboxToken;
+      })
+      .catch(error => { mapTokenPromise = null; throw error; });
   }
-  if (!token) throw new Error('Falta configurar el token público de Mapbox. Recarga para intentarlo de nuevo.');
-  return token;
+  return mapTokenPromise;
 }
-function loadMapbox() {
-  const token = getToken();
-  if (window.mapboxgl) { window.mapboxgl.accessToken = token; return Promise.resolve(window.mapboxgl); }
+async function loadMapbox() {
+  const token = await getToken();
+  if (window.mapboxgl) { window.mapboxgl.accessToken = token; return window.mapboxgl; }
   if (!mapboxPromise) mapboxPromise = new Promise((resolve, reject) => {
     if (!document.querySelector('link[data-sa-mapbox]')) {
       const css = document.createElement('link'); css.rel = 'stylesheet';
@@ -35,7 +28,7 @@ function loadMapbox() {
     const script = document.createElement('script');
     script.src = 'https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js';
     script.onload = () => { if (!window.mapboxgl) return reject(new Error('Mapbox GL JS no se pudo inicializar')); window.mapboxgl.accessToken = token; resolve(window.mapboxgl); };
-    script.onerror = () => reject(new Error('No se pudo cargar Mapbox. Revisa tu conexión.'));
+    script.onerror = () => { mapboxPromise = null; reject(new Error('No se pudo cargar Mapbox. Revisa tu conexión.')); };
     document.head.append(script);
   });
   return mapboxPromise;
@@ -72,14 +65,14 @@ async function geocode(address) {
   if (geocodeCache.has(key)) return geocodeCache.get(key);
   const query = typeof address === 'string' ? address : [address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
   try {
-    const url = 'https://api.mapbox.com/geocoding/v5/mapbox.places/'+encodeURIComponent(query)+'.json?country=mx&limit=1&proximity='+OBREGON.join(',')+'&access_token='+encodeURIComponent(getToken());
+    const url = 'https://api.mapbox.com/geocoding/v5/mapbox.places/'+encodeURIComponent(query)+'.json?country=mx&limit=1&proximity='+OBREGON.join(',')+'&access_token='+encodeURIComponent(await getToken());
     const res = await fetch(url); if (!res.ok) throw new Error('Geocodificación no disponible');
     const data = await res.json(), point = data.features?.[0]?.center || null; geocodeCache.set(key,point); return point;
   } catch { geocodeCache.set(key,null); return null; }
 }
 async function route(points) {
   const coords = points.map(p => p.join(',')).join(';');
-  const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'+coords+'?geometries=geojson&overview=full&steps=false&access_token='+encodeURIComponent(getToken());
+  const url = 'https://api.mapbox.com/directions/v5/mapbox/driving/'+coords+'?geometries=geojson&overview=full&steps=false&access_token='+encodeURIComponent(await getToken());
   const res = await fetch(url); if (!res.ok) throw new Error('No se pudo calcular la ruta Mapbox');
   const data = await res.json(); return data.code === 'Ok' ? data.routes?.[0] || null : null;
 }

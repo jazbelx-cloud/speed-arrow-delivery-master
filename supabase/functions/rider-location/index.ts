@@ -53,14 +53,13 @@ Deno.serve(async (req) => {
   // The staff RPC enforces platform_owner/platform_admin and organization scope.
   const { data:review, error:staffError } = await userClient.rpc('admin_list_rider_applications',{ p_status:'approved' })
   if (staffError || !review?.success) return json({ error:'ADMIN_PERMISSION_REQUIRED' },403)
+  const approvedIds = (review.applications || []).map((r: {rider_id:string})=>r.rider_id).filter(uuid)
+  if (!approvedIds.length) return json({ locations:[], fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
   const { data:rows, error:readError } = await server.from('rider_live_locations')
     .select('rider_id,latitude,longitude,accuracy_meters,heading_degrees,speed_meters_per_second,captured_at,updated_at')
-    .eq('organization_id', review.organization_id || '')
+    .in('rider_id',approvedIds)
     .gte('updated_at',new Date(Date.now()-120000).toISOString())
     .order('updated_at',{ascending:false}).limit(300)
-  // The existing staff RPC intentionally omits organization_id; use approved rider IDs
-  // returned by that same scoped RPC as the authorization boundary.
   if (readError) return json({ error:'LOCATION_READ_FAILED' },500)
-  const approved = new Set((review.applications || []).map((r: {rider_id:string})=>r.rider_id))
-  return json({ locations:(rows || []).filter(r=>approved.has(r.rider_id)), fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
+  return json({ locations:rows || [], fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
 })

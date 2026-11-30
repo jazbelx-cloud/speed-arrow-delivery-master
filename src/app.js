@@ -36,7 +36,7 @@ async function refreshAdminLiveMap(){
  try{
   const response=await fetch(cfg.url+"/functions/v1/rider-location",{headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken}});
   const body=await response.json();if(!response.ok)throw new Error(body.error||"No se pudieron consultar ubicaciones");
-  await mountAdminMap({locations:body.locations||[]});
+  await mountAdminMap({locations:body.locations||[],orders:remoteOpsSnapshot?.orders||[]});
   const count=document.getElementById("saAdminMapCount");if(count)count.textContent=(body.locations||[]).length+" repartidor(es) con ubicación reciente · consulta "+new Date(body.fetchedAt).toLocaleTimeString("es-MX");
  }catch(error){el.innerHTML='<div class="sa-map-fallback">Mapa pendiente de configurar: '+esc(error.message||error)+'</div>'}
 }

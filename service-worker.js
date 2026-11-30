@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-rider-domain-0.3.3';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.3.4';
 const IS_RIDER_HOST = ['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
@@ -10,6 +10,7 @@ const APP_SHELL = IS_RIDER_HOST
   './src/backend-contract.js', './src/grouping.js', './assets/icon-192.png',
   './assets/icon-512.png', './assets/badge.svg'
 ];
+self.addEventListener('message', event => { if (event.data?.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);

@@ -322,7 +322,7 @@ async function refreshAdminLiveMap(force=false){
    const snapshot=remoteOpsSnapshot||{};
    await mountAdminMap({locations:payload.locations||[],orders:(snapshot.orders||[]).filter(o=>!["delivered","completed","cancelled"].includes(o.status))});
    const count=document.getElementById("saAdminMapCount");
-   if(count)count.textContent=(payload.locations||[]).length ? (payload.locations.length+" repartidor(es) con GPS reciente") : "Sin GPS reciente · mapa centrado en Ciudad Obregón";
+   if(count){const locations=payload.locations||[],recent=locations.filter(x=>x.is_recent!==false).length,stale=locations.length-recent;count.textContent=recent+" repartidor(es) en vivo"+(stale?" · "+stale+" última(s) ubicación(es) sin señal":"") ;}
    requestAnimationFrame(()=>{const mapEl=document.getElementById("saAdminMap");if(mapEl){mapEl.style.height="420px";mapEl.style.minHeight="420px";mapEl.style.display="block";}});
    adminMapLastRefresh=Date.now();
   }catch(error){const count=document.getElementById("saAdminMapCount");if(count)count.textContent="Error de conexión GPS/mapa";const mapEl=document.getElementById("saAdminMap");if(mapEl)mapEl.innerHTML='<div class="sa-map-fallback">No se pudo consultar la ubicación de los repartidores.<br>'+esc(error.message||"Error de conexión")+'</div>';console.warn("Mapa operativo SPEED ARROW:",error)}

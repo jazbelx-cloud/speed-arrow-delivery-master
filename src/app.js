@@ -301,7 +301,7 @@ function merchants(){
  const d=db();
  return `${intro("Comercios afiliados","Administra comercios y registra coordenadas verificadas para calcular rutas.","new-merchant","Agregar comercio")}${table(["ID","Comercio","Tipo","Zona","Coordenadas","Estado","Acción"],d.merchants.map(m=>row([m.id,m.name,m.type,m.zone,coordinateLabel(m.latitude,m.longitude),pill(m.active?"Activo":"Suspendido",m.active?"green":"red"),`<button class="btn secondary small" data-action="edit-merchant" data-id="${m.id}">Editar</button>`])))}`;
 }
-async async async function refreshAdminIntegrations(options={}){
+async function refreshAdminIntegrations(options={}){
  try{
   const adapter=await ensureAdminSession();
   remoteIntegrationSnapshot=await adapter.loadMerchantIntegrations();

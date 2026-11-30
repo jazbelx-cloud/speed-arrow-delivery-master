@@ -1,5 +1,5 @@
 const OBREGON=[27.4936,-109.9380];
-let leafletPromise,riderMap=null,adminMap=null;
+let leafletPromise,riderMap=null,adminMap=null;const geocodeCache=new Map();
 function leaflet(){
  if(window.L)return Promise.resolve(window.L);
  if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
@@ -10,8 +10,9 @@ function leaflet(){
 }
 async function geocode(address){
  if(!address)return null;
+ const cacheKey=typeof address==='string'?address:JSON.stringify(address);if(geocodeCache.has(cacheKey))return geocodeCache.get(cacheKey);
  const q=typeof address==='string'?address:[address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const a=await r.json();return a?.[0]?{lat:Number(a[0].lat),lng:Number(a[0].lon)}:null}catch{return null}
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const a=await r.json();const point=a?.[0]?{lat:Number(a[0].lat),lng:Number(a[0].lon)}:null;geocodeCache.set(cacheKey,point);return point}catch{return null}
 }
 function markerIcon(L,color,label){
  return L.divIcon({className:'sa-map-pin-wrap',html:'<div class="sa-map-pin '+color+'">'+label+'</div>',iconSize:[34,42],iconAnchor:[17,38]});
@@ -36,7 +37,7 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
   setTimeout(()=>map.invalidateSize(),150);
  }catch(e){el.innerHTML='<div class="sa-map-fallback">Mapa no disponible. Verifica tu conexión a internet.</div>'}
 }
-export async function mountAdminMap({elementId='saAdminMap',locations=[]}={}){
+export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=[]}={}){
  const el=document.getElementById(elementId);if(!el)return;
  try{
   const L=await leaflet();if(!document.getElementById(elementId))return;
@@ -47,6 +48,12 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[]}={}){
   for(const r of locations){if(!Number.isFinite(Number(r.latitude))||!Number.isFinite(Number(r.longitude)))continue;
    const p=[Number(r.latitude),Number(r.longitude)];pts.push(p);
    L.marker(p,{icon:markerIcon(L,'rider','SA')}).addTo(map).bindPopup('Repartidor · '+new Date(r.updated_at).toLocaleTimeString('es-MX')+'<br>Precisión ±'+Math.round(Number(r.accuracy_meters)||0)+' m');
+  }
+  const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
+  for(const order of active){
+   const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
+   if(pickup){const p=[pickup.lat,pickup.lng];pts.push(p);L.marker(p,{icon:markerIcon(L,'pickup','R')}).addTo(map).bindPopup('Recoger · '+String(order.order_code||order.id).slice(0,24))}
+   if(drop){const p=[drop.lat,drop.lng];pts.push(p);L.marker(p,{icon:markerIcon(L,'drop','E')}).addTo(map).bindPopup('Entregar · '+String(order.order_code||order.id).slice(0,24))}
   }
   if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.2));
   const count=document.getElementById('saAdminMapCount');if(count)count.textContent=locations.length+' repartidor(es) con ubicación reciente';

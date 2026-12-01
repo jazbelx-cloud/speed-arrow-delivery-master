@@ -28,8 +28,8 @@ Deno.serve(async(req:Request)=>{
   if(updateError)return json({error:updateError.message},500);
   return json({rider:updated},200);
  }
- if(body.action==="advance_status"){
-  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId)||!["accepted","at_pickup","picked_up","in_transit","at_delivery","delivered"].includes(body.nextStatus))return json({error:"Solicitud de avance no válida"},400);
+ if(body.action==="advance_status"||body.action==="confirm_pickup_payment"){
+  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId)||(body.action==="advance_status"&&!["accepted","at_pickup","picked_up","in_transit","at_delivery","delivered"].includes(body.nextStatus)))return json({error:"Solicitud de avance no válida"},400);
   const {data:rider,error:riderError}=await admin.from("riders").select("id,onboarding_status").eq("user_id",user.id).maybeSingle();
   if(riderError)return json({error:riderError.message},500);
   if(!rider||rider.onboarding_status!=="approved")return json({error:"Repartidor no autorizado"},403);
@@ -67,7 +67,6 @@ Deno.serve(async(req:Request)=>{
   }
   const transitions:Record<string,string>={assigned:"accepted",accepted:"at_pickup",at_pickup:"picked_up",picked_up:"in_transit",in_transit:"at_delivery",at_delivery:"delivered"};
   if(transitions[order.status]!==body.nextStatus)return json({error:"La entrega cambió de estado o el paso no corresponde. Actualiza tus entregas."},409);
-  const snapshot=order.source_order_snapshot||{};
   if(body.nextStatus==="picked_up"){
    const payment=snapshot.customer_payment||{};
    const pickup=snapshot.pickup_payment||{};

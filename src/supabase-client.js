@@ -247,6 +247,10 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     async listMyPendingOffers() {
       return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: "inbox" }) });
     },
+    async confirmPickupPayment(orderId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ""))) throw new Error("ID de entrega no válido.");
+      return request("/functions/v1/delivery-assignment-offer", { method:"POST", body:JSON.stringify({action:"confirm_pickup_payment",orderId}) });
+    },
     async advanceMyDeliveryStatus(orderId, nextStatus, collection = null) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ""))) throw new Error("ID de entrega no válido.");
       if (!["accepted","at_pickup","picked_up","in_transit","at_delivery","delivered"].includes(nextStatus)) throw new Error("Estado de entrega no válido.");

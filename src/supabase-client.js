@@ -51,7 +51,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if (!token) return { confirmationRequired: true, userId: body?.user?.id || null };
       const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
       const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear, bankName, accountHolder, clabe, profilePhoto });
-      return { confirmationRequired: false, accessToken: token, user: body.user, registration };
+      return { confirmationRequired: false, accessToken: token, refreshToken: body?.session?.refresh_token || body?.refresh_token || null, expiresAt: body?.session?.expires_at || body?.expires_at || (body?.session?.expires_in ? Math.floor(Date.now()/1000)+Number(body.session.expires_in) : null), user: body.user, registration };
     },
     async signInAndRegister({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, bankName = null, accountHolder = null, clabe = null, profilePhoto = null }) {
       const response = await fetchImpl(`${safe.url}/auth/v1/token?grant_type=password`, {
@@ -67,7 +67,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if (!token) throw new Error("Supabase no devolvió una sesión activa.");
       const authed = createDeliverySupabaseAdapter({ config: safe, accessToken: token, fetchImpl });
       const registration = await authed.registerRider({ legalName, phone, vehicleType, registrationNumber, make, model, modelYear, bankName, accountHolder, clabe, profilePhoto });
-      return { accessToken: token, user: body.user, registration };
+      return { accessToken: token, refreshToken: body.refresh_token || null, expiresAt: body.expires_at || (body.expires_in ? Math.floor(Date.now()/1000)+Number(body.expires_in) : null), user: body.user, registration };
     },
     async registerRider(input) {
       const registration = await request("/rest/v1/rpc/register_speed_arrow_rider", {

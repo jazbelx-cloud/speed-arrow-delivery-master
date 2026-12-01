@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-rider-domain-0.4.0';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.4.1';
 const IS_RIDER_HOST = ['repartidores.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
@@ -59,7 +59,7 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(payload.title || 'SPEED ARROW', {
     body: payload.body || 'Tienes una actualización de despacho.',
     data: payload.data || {}, tag: payload.data?.offerId || payload.data?.orderId || 'speed-arrow-update',
-    renotify: false, icon: './assets/icon-192.png', badge: './assets/badge.svg'
+    renotify: true, requireInteraction: true, actions: [{ action: 'open-delivery', title: 'Ver y aceptar' }, { action: 'dismiss', title: 'Cerrar' }], icon: './assets/icon-192.png', badge: './assets/badge.svg'
   }));
 });
 self.addEventListener('notificationclick', event => {

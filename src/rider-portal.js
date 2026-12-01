@@ -1,4 +1,5 @@
 import {createDeliverySupabaseAdapter} from "./supabase-client.js";
+import {enableDeliveryPush} from "./push-client.js";
 import {mountRiderMap} from "./live-map.js?v=20261130-mapbox-5";
 const SUPABASE_URL="https://vznwhugakgeqxruhjldn.supabase.co";
 const SUPABASE_PUBLIC_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ";
@@ -109,7 +110,29 @@ function stopOfferPolling(){if(offerPollTimer!==null){clearInterval(offerPollTim
 function syncOfferPolling(){const active=profile?.availability_status==="available"&&profile?.onboarding_status==="approved";if(!active){stopOfferPolling();return}if(offerPollTimer===null)offerPollTimer=setInterval(()=>{if(!document.hidden)loadOffers(false)},2500)}
 async function toggleAvailability(){const b=document.querySelector("#availabilityToggle");if(!b||busy)return;busy=true;b.disabled=true;b.textContent="ACTUALIZANDO…";try{const next=profile.availability_status==="available"?"offline":"available",r=await adapter.setRiderAvailability(next);profile.availability_status=r.rider.availability_status;toast(next==="available"?"Ya estás conectado.":"Te desconectaste correctamente.");renderPortal()}catch(e){b.disabled=false;b.textContent=profile.availability_status==="available"?"Desconectarme":"Conectarme";toast(e.message)}finally{busy=false}}
 async function respond(id,response){try{await adapter.respondToOffer({offerId:id,response,reason:"Respuesta desde portal SPEED ARROW"});toast(response==="accept"?"Entrega aceptada.":"Oferta rechazada.");await loadOffers(false);renderPortal()}catch(e){toast(e.message)}}
-async function enableNotifications(){if(!("Notification" in window)){toast("Este navegador no admite notificaciones.");return}try{const p=await Notification.requestPermission();if(p!=="granted"){toast("No se concedió permiso para notificaciones.");return}if("serviceWorker" in navigator)await navigator.serviceWorker.register("/service-worker.js");playOfferAlert();if(navigator.vibrate)navigator.vibrate(180);toast("Notificaciones, sonido y vibración habilitados en este dispositivo.");}catch(e){toast("No se pudieron activar las notificaciones: "+e.message)}}
+async function enableNotifications(){
+ try{
+  const keyResponse=await fetch(SUPABASE_URL+"/rest/v1/rpc/speed_arrow_get_vapid_public_key",{
+   method:"POST",headers:{apikey:SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:"{}"
+  });
+  if(!keyResponse.ok)throw new Error("No se pudo consultar la clave pública de notificaciones.");
+  const vapidPublicKey=await keyResponse.json();
+  if(typeof vapidPublicKey!=="string"||!vapidPublicKey)throw new Error("Operaciones aún debe configurar las claves Web Push de SPEED ARROW.");
+  const pushClient={
+   auth:{getSession:async()=>({data:{session:accessToken?{access_token:accessToken}:null}})},
+   functions:{invoke:async(name,{body})=>{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/"+encodeURIComponent(name),{
+     method:"POST",headers:{apikey:SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify(body)
+    });
+    const data=await response.json().catch(()=>null);
+    return {data,error:response.ok?null:new Error(data?.error||("HTTP "+response.status))};
+   }}
+  };
+  await enableDeliveryPush({supabase:pushClient,vapidPublicKey});
+  playOfferAlert();if(navigator.vibrate)navigator.vibrate(180);
+  toast("Notificaciones push activadas en este dispositivo.");
+ }catch(e){toast("No se pudieron activar las notificaciones: "+e.message)}
+}
 function toast(t){const el=document.querySelector("#toast");if(!el)return;clearTimeout(toastTimer);el.textContent=t;el.classList.add("visible");toastTimer=setTimeout(()=>{el.textContent="";el.classList.remove("visible")},3200)}
 function logout(){stopGpsTracking();stopOfferPolling();clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}
 function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contraseña de tu cuenta SPEED ARROW.",[{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],async f=>{const s=await adapter.signIn(f);persistRiderSession(s);await loadProfile()},'<p class="muted">¿Aún no tienes cuenta? <button type="button" id="goSignup" class="text-link">Solicitar registro como repartidor</button></p>');document.querySelector("#goSignup").onclick=showSignup}

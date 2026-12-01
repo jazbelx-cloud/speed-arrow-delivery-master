@@ -28,6 +28,31 @@ Deno.serve(async(req:Request)=>{
   if(updateError)return json({error:updateError.message},500);
   return json({rider:updated},200);
  }
+ if(body.action==="advance_status"){
+  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId)||!["accepted","at_pickup","picked_up","in_transit","at_delivery","delivered"].includes(body.nextStatus))return json({error:"Solicitud de avance no válida"},400);
+  const {data:rider,error:riderError}=await admin.from("riders").select("id,onboarding_status").eq("user_id",user.id).maybeSingle();
+  if(riderError)return json({error:riderError.message},500);
+  if(!rider||rider.onboarding_status!=="approved")return json({error:"Repartidor no autorizado"},403);
+  const {data:order,error:orderError}=await admin.from("delivery_orders").select("id,status,assigned_rider_id,source_order_snapshot").eq("id",body.orderId).maybeSingle();
+  if(orderError)return json({error:orderError.message},500);
+  if(!order)return json({error:"Entrega no encontrada"},404);
+  if(order.assigned_rider_id!==rider.id)return json({error:"Esta entrega no está asignada a tu cuenta"},403);
+  const transitions:Record<string,string>={assigned:"accepted",accepted:"at_pickup",at_pickup:"picked_up",picked_up:"in_transit",in_transit:"at_delivery",at_delivery:"delivered"};
+  if(transitions[order.status]!==body.nextStatus)return json({error:"La entrega cambió de estado o el paso no corresponde. Actualiza tus entregas."},409);
+  const snapshot=order.source_order_snapshot||{};
+  let nextSnapshot=snapshot;
+  if(body.nextStatus==="delivered"){
+   const payment=snapshot.customer_payment||{};
+   const amount=Number(payment.amount_due_cents||0);
+   const cash=String(payment.method||"").toLowerCase()==="cash"&&payment.collect_at_delivery!==false&&amount>0;
+   if(cash&&(!body.collection||body.collection.cashCollected!==true||Number(body.collection.amountCents)!==amount))return json({error:"Confirma el cobro exacto al cliente antes de finalizar. Importe esperado: "+(amount/100).toFixed(2)+" MXN."},409);
+   nextSnapshot={...snapshot,delivery_collection:{status:cash?"collected":"not_required",method:cash?"cash":String(payment.method||"unknown"),amount_cents:cash?amount:0,currency:payment.currency||"MXN",collected_by_rider_id:rider.id,confirmed_at:new Date().toISOString()}};
+  }
+  const {data:updated,error:updateError}=await admin.from("delivery_orders").update({status:body.nextStatus,source_order_snapshot:nextSnapshot}).eq("id",body.orderId).eq("assigned_rider_id",rider.id).eq("status",order.status).select("id,order_code,status,updated_at").maybeSingle();
+  if(updateError)return json({error:updateError.message},500);
+  if(!updated)return json({error:"No se pudo confirmar el cambio; actualiza el pedido y vuelve a intentar."},409);
+  return json({order:updated,delivery_collection:nextSnapshot.delivery_collection||null},200);
+ }
  if(body.action==="inbox"){
   const {data:rider,error:riderError}=await admin.from("riders").select("id,legal_name,onboarding_status,availability_status").eq("user_id",user.id).maybeSingle();
   if(riderError)return json({error:riderError.message},500);

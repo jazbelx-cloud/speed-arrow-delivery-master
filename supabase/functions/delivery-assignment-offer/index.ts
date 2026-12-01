@@ -1,157 +1,139 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
-
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-})
-const uuid = (value: unknown): value is string =>
-  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
-
-Deno.serve(async (req) => {
-  if (req.method !== 'POST') return json({ error: 'METHOD_NOT_ALLOWED' }, 405)
-  const authorization = req.headers.get('Authorization')
-  if (!authorization?.startsWith('Bearer ')) return json({ error: 'UNAUTHORIZED' }, 401)
-  const url = Deno.env.get('SUPABASE_URL')
-  const anon = Deno.env.get('SUPABASE_ANON_KEY')
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !anon || !service) return json({ error: 'SERVER_NOT_CONFIGURED' }, 500)
-
-  const caller = createClient(url, anon, {
-    global: { headers: { Authorization: authorization } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
-  const { data: authData, error: authError } = await caller.auth.getUser()
-  if (authError || !authData.user) return json({ error: 'UNAUTHORIZED' }, 401)
-  const { data: membership, error: membershipError } = await caller
-    .from('delivery_memberships').select('role,rider_id,active')
-    .eq('user_id', authData.user.id).maybeSingle()
-  if (membershipError) return json({ error: 'MEMBERSHIP_LOOKUP_FAILED' }, 500)
-  if (!membership?.active) return json({ error: 'MEMBERSHIP_INACTIVE' }, 403)
-
-  let body: Record<string, unknown>
-  try { body = await req.json() } catch { return json({ error: 'INVALID_JSON' }, 400) }
-  const action = body.action
-  const offerId = body.offerId
-
-  const server = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
-  if (action === 'monitor') {
-    if (!['operator','admin'].includes(membership.role)) return json({ error: 'ROLE_FORBIDDEN' }, 403)
-    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : ''
-    if (!orderId || orderId.length > 120) return json({ error: 'INVALID_ORDER_ID' }, 400)
-    const { data: order, error: orderError } = await server.from('delivery_orders')
-      .select('order_id,status,assigned_rider_id,updated_at').eq('order_id', orderId).maybeSingle()
-    if (orderError) return json({ error: 'ORDER_LOOKUP_FAILED', detail: orderError.message }, 500)
-    if (!order) return json({ error: 'ORDER_NOT_FOUND' }, 404)
-    const [{ data: offers, error: offersError }, { data: candidates, error: candidatesError }] = await Promise.all([
-      server.from('delivery_assignment_offers').select('offer_id,order_id,rider_id,status,created_at,expires_at,responded_at,response_reason').eq('order_id', orderId).order('created_at', { ascending: false }).limit(30),
-      server.from('delivery_assignment_candidate_queue').select('rider_id,position,status,route_verified,vehicle_verified,evidence,updated_at').eq('order_id', orderId).order('position', { ascending: true }).limit(20),
-    ])
-    if (offersError) return json({ error: 'OFFERS_LOOKUP_FAILED', detail: offersError.message }, 500)
-    if (candidatesError) return json({ error: 'CANDIDATE_QUEUE_LOOKUP_FAILED', detail: candidatesError.message }, 500)
-    return json({ order, offers: offers || [], candidates: candidates || [], fetchedAt: new Date().toISOString() })
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return json({error:"Método no permitido"},405);
+ const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),auth=req.headers.get("Authorization");
+ if(!url||!anon||!service)return json({error:"Configuración del servidor incompleta"},500);
+ if(!auth?.startsWith("Bearer "))return json({error:"Sesión requerida"},401);
+ const userClient=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:{user},error:authError}=await userClient.auth.getUser();
+ if(authError||!user)return json({error:"Sesión inválida"},401);
+ let body:any;try{body=await req.json()}catch{return json({error:"JSON inválido"},400)}
+ const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ if(body.action==="availability"){
+  if(!["available","offline"].includes(body.status))return json({error:"Estado solicitado no válido"},400);
+  const {data:rider,error}=await admin.from("riders").select("id,onboarding_status,availability_status").eq("user_id",user.id).maybeSingle();
+  if(error)return json({error:error.message},500);
+  if(!rider)return json({error:"No existe un perfil de repartidor para esta cuenta"},403);
+  if(rider.onboarding_status!=="approved")return json({error:"Tu cuenta aún no está aprobada"},403);
+  if(body.status==="available"){
+   const {data:vehicles,error:vehicleError}=await admin.from("vehicles").select("id").eq("rider_id",rider.id).eq("status","active").eq("route_enabled",true).limit(1);
+   if(vehicleError)return json({error:vehicleError.message},500);
+   if(!vehicles?.length)return json({error:"Necesitas un vehículo aprobado y habilitado para rutas antes de conectarte"},409);
+  }else if(rider.availability_status==="busy"){
+   return json({error:"Tienes una entrega activa. Finalízala antes de desconectarte."},409);
   }
-
-  if (action === 'inbox') {
-    if (membership.role !== 'rider' || !membership.rider_id) return json({ error: 'ROLE_FORBIDDEN' }, 403)
-    const { data: offers, error: offersError } = await server.from('delivery_assignment_offers')
-      .select('offer_id,order_id,rider_id,status,created_at,expires_at')
-      .eq('rider_id', membership.rider_id).eq('status', 'pending')
-      .order('created_at', { ascending: false }).limit(30)
-    if (offersError) return json({ error: 'INBOX_LOOKUP_FAILED', detail: offersError.message }, 500)
-    const orderIds = [...new Set((offers || []).map((offer) => offer.order_id))]
-    let orders: Array<{order_id:string,status:string,assigned_rider_id:string|null,updated_at:string}> = []
-    if (orderIds.length) {
-      const { data, error } = await server.from('delivery_orders')
-        .select('order_id,status,assigned_rider_id,updated_at').in('order_id', orderIds)
-      if (error) return json({ error: 'ORDER_LOOKUP_FAILED', detail: error.message }, 500)
-      orders = data || []
-    }
-    const byId = new Map(orders.map((order) => [order.order_id, order]))
-    const now = Date.now()
-    const items = (offers || []).filter((offer) => {
-      const order = byId.get(offer.order_id)
-      return Date.parse(offer.expires_at) > now && order?.status === 'assigned' && order.assigned_rider_id === membership.rider_id
-    }).map((offer) => ({ ...offer, order: byId.get(offer.order_id) }))
-    return json({ riderId: membership.rider_id, offers: items, fetchedAt: new Date().toISOString() })
+  const {data:updated,error:updateError}=await admin.from("riders").update({availability_status:body.status,updated_at:new Date().toISOString()}).eq("id",rider.id).select("id,availability_status").single();
+  if(updateError)return json({error:updateError.message},500);
+  return json({rider:updated},200);
+ }
+ if(body.action==="inbox"){
+  const {data:rider,error:riderError}=await admin.from("riders").select("id,legal_name,onboarding_status,availability_status").eq("user_id",user.id).maybeSingle();
+  if(riderError)return json({error:riderError.message},500);
+  if(!rider)return json({error:"Esta cuenta no tiene perfil de repartidor"},403);
+  if(rider.onboarding_status!=="approved")return json({error:"Tu solicitud aún no ha sido aprobada",code:"RIDER_NOT_APPROVED",offers:[]},403);
+  const {data:offers,error}=await admin.from("delivery_assignment_offers").select("id,order_id,rider_id,vehicle_id,offer_status,offered_at,expires_at,candidate_snapshot").eq("rider_id",rider.id).eq("offer_status","pending").gt("expires_at",new Date().toISOString()).order("offered_at",{ascending:false}).limit(30);
+  if(error)return json({error:error.message},500);
+  const ids=[...new Set((offers||[]).map(o=>o.order_id))];let orders:Record<string,unknown>={};
+  if(ids.length){const {data:rows,error:e}=await admin.from("delivery_orders").select("id,order_code,delivery_mode,service_type,cargo_description,cargo_weight_kg,fragile,merchant_id,pickup_location_id,source_order_snapshot,pickup_address,delivery_address,recipient_name,recipient_phone,status,price_total_cents,price_currency,price_breakdown").in("id",ids);if(e)return json({error:e.message},500);orders=Object.fromEntries((rows||[]).map(o=>[o.id,o]));}
+  const {data:activeRows,error:activeError}=await admin.from("delivery_orders").select("id,order_code,delivery_mode,service_type,cargo_description,cargo_weight_kg,fragile,merchant_id,pickup_location_id,source_order_snapshot,pickup_address,delivery_address,recipient_name,recipient_phone,status,assigned_vehicle_id,price_total_cents,price_currency,updated_at").eq("assigned_rider_id",rider.id).in("status",["assigned","accepted","at_pickup","picked_up","in_transit","at_delivery"]).order("updated_at",{ascending:false}).limit(20);
+  if(activeError)return json({error:activeError.message},500);
+  const activeIds=(activeRows||[]).map(o=>o.id);
+  const allOrderRows:any[]=[...Object.values(orders),...(activeRows||[])];
+  const pickupIds=[...new Set(allOrderRows.map(o=>o.pickup_location_id).filter(Boolean))];
+  let pickupLocations:Record<string,any>={};
+  if(pickupIds.length){
+   const {data:locations,error:locationError}=await admin.from("merchant_locations").select("id,name,address,latitude,longitude,contact_phone,merchant_id").in("id",pickupIds);
+   if(locationError)return json({error:locationError.message},500);
+   pickupLocations=Object.fromEntries((locations||[]).map(l=>[l.id,l]));
   }
-  if (!uuid(offerId)) return json({ error: 'INVALID_OFFER_ID' }, 400)
-  if (action === 'create') {
-    if (!['operator','admin'].includes(membership.role)) return json({ error: 'ROLE_FORBIDDEN' }, 403)
-    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : ''
-    const riderId = typeof body.riderId === 'string' ? body.riderId.trim() : ''
-    const ttlSeconds = Number.isInteger(body.ttlSeconds) ? Number(body.ttlSeconds) : 45
-    if (!orderId || orderId.length > 120 || !riderId || riderId.length > 120 ||
-        ttlSeconds < 10 || ttlSeconds > 300) return json({ error: 'INVALID_OFFER' }, 400)
-    const { data, error } = await server.rpc('delivery_create_assignment_offer', {
-      p_offer_id: offerId, p_order_id: orderId, p_rider_id: riderId,
-      p_actor_user_id: authData.user.id, p_ttl_seconds: ttlSeconds,
-    })
-    if (error) return json({ error: error.message || 'OFFER_CREATE_FAILED', code: error.code }, 409)
-    const { data: riderMember } = await server.from('delivery_memberships')
-      .select('user_id').eq('rider_id',riderId).eq('role','rider').eq('active',true).maybeSingle()
-    // Keep the reviewed candidate queue aligned with the first live offer.
-    // If this order has a prepared queue, mark exactly this rider as offered.
-    await server.from('delivery_assignment_candidate_queue')
-      .update({ status:'offered', updated_at:new Date().toISOString() })
-      .eq('order_id',orderId).eq('rider_id',riderId).eq('status','queued')
-    if (riderMember?.user_id) {
-      await server.from('delivery_notifications').upsert({
-        notification_key:`offer-created:${offerId}:${riderMember.user_id}`,
-        user_id:riderMember.user_id, category:'dispatch_attention',
-        title:'Nueva oferta de entrega',
-        body:`Tienes una nueva oferta para el pedido ${orderId}. Responde antes de que venza.`,
-        data:{ offerId, orderId, expiresAt:data?.expiresAt, action:'open_rider_inbox' },
-        status:'pending',
-      },{ onConflict:'notification_key', ignoreDuplicates:true })
-    }
-    return json(data)
+  const merchantIds=[...new Set(allOrderRows.map(o=>o.merchant_id).filter(Boolean))];
+  let merchants:Record<string,any>={};
+  if(merchantIds.length){
+   const {data:merchantRows,error:merchantError}=await admin.from("merchants").select("id,trade_name,legal_name").in("id",merchantIds);
+   if(merchantError)return json({error:merchantError.message},500);
+   merchants=Object.fromEntries((merchantRows||[]).map(m=>[m.id,m]));
   }
-
-  if (action === 'accept' || action === 'reject') {
-    if (membership.role !== 'rider' || !membership.rider_id) return json({ error: 'ROLE_FORBIDDEN' }, 403)
-    const reason = typeof body.reason === 'string' ? body.reason.slice(0, 500) : ''
-    const { data, error } = await server.rpc('delivery_respond_assignment_offer', {
-      p_offer_id: offerId, p_actor_user_id: authData.user.id,
-      p_response: action, p_reason: reason,
-    })
-    if (error) return json({ error: error.message || 'OFFER_RESPONSE_FAILED', code: error.code }, 409)
-    if (data?.orderId) {
-      await server.from('delivery_assignment_candidate_queue')
-        .update({ status: action === 'accept' ? 'accepted' : 'rejected', updated_at:new Date().toISOString() })
-        .eq('order_id',data.orderId).eq('rider_id',membership.rider_id).eq('status','offered')
-      if (action === 'accept') {
-        await server.from('delivery_assignment_candidate_queue')
-          .update({ status:'skipped', updated_at:new Date().toISOString() })
-          .eq('order_id',data.orderId).eq('status','queued')
-      } else {
-        // Rejection immediately advances to the next operator-reviewed candidate.
-        await server.rpc('delivery_advance_expired_offer', { p_offer_id:offerId })
-      }
-    }
-    const { data: operators } = await server.from('delivery_memberships')
-      .select('user_id').eq('active',true).in('role',['operator','admin'])
-    if (operators?.length && data?.orderId) {
-      const accepted = action === 'accept'
-      const rows = operators.map((op) => ({
-        notification_key:`offer-${action}:${offerId}:${op.user_id}`,
-        user_id:op.user_id, category:accepted ? 'offer_accepted' : 'offer_rejected',
-        title:accepted ? 'Oferta aceptada' : 'Oferta rechazada',
-        body:`El repartidor ${membership.rider_id} ${accepted ? 'aceptó' : 'rechazó'} el pedido ${data.orderId}.`,
-        data:{ offerId, orderId:data.orderId, riderId:membership.rider_id },
-        status:'pending',
-      }))
-      await server.from('delivery_notifications').upsert(rows,{ onConflict:'notification_key', ignoreDuplicates:true })
-    }
-    return json(data)
+  const enrichOrder=(o:any)=>{
+   const loc=pickupLocations[o.pickup_location_id],merchant=merchants[o.merchant_id],snapshot=o.source_order_snapshot||{};
+   return {...o,merchant_name:merchant?.trade_name||merchant?.legal_name||snapshot.merchant_display_name||loc?.name||"Comercio",
+    merchant_phone:snapshot.merchant_phone||loc?.contact_phone||"",
+    customer_payment:snapshot.customer_payment||{method:"unknown",status:"unknown",amount_due_cents:null,collect_at_delivery:false},
+    pickup_payment:snapshot.pickup_payment||{required:null,amount_due_cents:null,status:"not_provided",instructions:"Confirma con operaciones antes de entregar dinero al comercio."}};
+  };
+  let routeMetrics:Record<string,unknown>={};
+  if(activeIds.length){
+   const {data:metrics,error:metricError}=await admin.from("delivery_order_route_metrics").select("order_id,provider,profile,distance_meters,duration_seconds,origin,destination,route_evidence,calculated_at").in("order_id",activeIds);
+   if(metricError)return json({error:metricError.message},500);
+   routeMetrics=Object.fromEntries((metrics||[]).map(m=>[m.order_id,m]));
   }
-
-  if (action === 'expire') {
-    if (!['operator','admin'].includes(membership.role)) return json({ error: 'ROLE_FORBIDDEN' }, 403)
-    const { data, error } = await server.rpc('delivery_expire_assignment_offer', {
-      p_offer_id: offerId, p_actor_user_id: authData.user.id,
-    })
-    if (error) return json({ error: error.message || 'OFFER_EXPIRY_FAILED', code: error.code }, 409)
-    return json(data)
+  const {data:historyRows,error:historyError}=await admin.from("delivery_orders").select("id,order_code,status,delivery_mode,service_type,pickup_address,delivery_address,recipient_name,updated_at,price_total_cents,price_currency").eq("assigned_rider_id",rider.id).in("status",["delivered","cancelled"]).order("updated_at",{ascending:false}).limit(100);
+  if(historyError)return json({error:historyError.message},500);
+  const historyIds=(historyRows||[]).map(o=>o.id);
+  let accruals:any[]=[];
+  if(historyIds.length){const {data:rows,error:e}=await admin.from("rider_compensation_accruals").select("order_id,base_pay_cents,market_bonus_cents,total_pay_cents,currency,status,created_at").eq("rider_id",rider.id).in("order_id",historyIds);if(e)return json({error:e.message},500);accruals=rows||[];}
+  const accrualByOrder=Object.fromEntries(accruals.map(a=>[a.order_id,a]));
+  const history=(historyRows||[]).map(o=>({...o,compensation:accrualByOrder[o.id]||null}));
+  const finance={history,completed:history.filter(o=>o.status==="delivered"),total_cents:accruals.reduce((n,a)=>n+Number(a.total_pay_cents||0),0),pending_review_cents:accruals.filter(a=>a.status==="pending_review").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),approved_cents:accruals.filter(a=>a.status==="approved").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),paid_cents:accruals.filter(a=>a.status==="paid").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),currency:"MXN"};
+  return json({rider:{id:rider.id,name:rider.legal_name,availability_status:rider.availability_status},offers:(offers||[]).filter(o=>orders[o.order_id]).map(o=>({offer_id:o.id,order_id:o.order_id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,candidate_snapshot:o.candidate_snapshot,order:enrichOrder(orders[o.order_id])})),active_orders:(activeRows||[]).map(o=>{const loc=pickupLocations[o.pickup_location_id];return {...enrichOrder(o),pickup_name:enrichOrder(o).merchant_name,pickup_address:{...(o.pickup_address||{}),formatted:o.pickup_address?.formatted||loc?.address?.formatted||null,latitude:loc?.latitude??o.pickup_address?.latitude??null,longitude:loc?.longitude??o.pickup_address?.longitude??null},route_metric:routeMetrics[o.id]||null};}),finance},200);
+ }
+ if(body.action==="accept"||body.action==="reject"){
+  if(!body.offerId||!/^[0-9a-f-]{36}$/i.test(body.offerId))return json({error:"offerId inválido"},400);
+  const rpc=body.action==="accept"?"accept_delivery_offer":"reject_delivery_offer";
+  const args=body.action==="accept"?{p_offer_id:body.offerId}:{p_offer_id:body.offerId,p_reason:String(body.reason||"Rechazada por el repartidor").slice(0,500)};
+  const {data,error}=await userClient.rpc(rpc,args);
+  if(error)return json({error:error.message,code:error.code},statusFor(error.code));
+  if(body.action==="accept"&&data?.order_id){
+   // The RPC has committed the assignment. Route calculation is best-effort:
+   // a Mapbox outage must never roll back or hide a successful acceptance.
+   try{
+    const routeResponse=await fetch(url+"/functions/v1/route-metrics",{
+     method:"POST",
+     headers:{"Authorization":auth,"apikey":anon,"Content-Type":"application/json"},
+     body:JSON.stringify({order_id:data.order_id})
+    });
+    const routeBody=await routeResponse.json().catch(()=>null);
+    return json({...data,route_metrics:routeResponse.ok?routeBody:{status:"pending",error:routeBody?.error||"route_calculation_unavailable"}},200);
+   }catch{
+    return json({...data,route_metrics:{status:"pending",error:"route_calculation_unavailable"}},200);
+   }
   }
-  return json({ error: 'UNSUPPORTED_ACTION' }, 400)
-})
+  return json(data,200);
+ }
+ if(body.action==="create"){
+  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId))return json({error:"orderId inválido"},400);
+  const {data,error}=await userClient.rpc("start_delivery_dispatch",{p_order_id:body.orderId,p_ttl_seconds:Math.max(15,Math.min(180,Number(body.ttlSeconds)||45))});
+  if(error)return json({error:error.message,code:error.code},statusFor(error.code));return json(data,200);
+ }
+ if(body.action==="admin_overview"){
+  const {data:membership,error:me}=await admin.from("organization_memberships").select("role,status").eq("user_id",user.id).eq("status","active").in("role",["platform_owner","platform_admin","dispatcher"]).limit(1).maybeSingle();
+  if(me)return json({error:me.message},500);
+  if(!membership)return json({error:"No autorizado para consultar las ofertas operativas"},403);
+  const {data:offers,error:offerError}=await admin.from("delivery_assignment_offers").select("id,order_id,rider_id,vehicle_id,offer_status,offered_at,expires_at,responded_at").order("offered_at",{ascending:false}).limit(100);
+  if(offerError)return json({error:offerError.message},500);
+  const ids=[...new Set((offers||[]).map(o=>o.order_id))];
+  let orders:Record<string,unknown>={};
+  if(ids.length){
+   const {data:rows,error:orderError}=await admin.from("delivery_orders").select("id,order_code,status,assigned_rider_id,requested_at").in("id",ids);
+   if(orderError)return json({error:orderError.message},500);
+   orders=Object.fromEntries((rows||[]).map(o=>[o.id,o]));
+  }
+  return json({offers:(offers||[]).map(o=>({...o,order:orders[o.order_id]||null})).filter(o=>o.order),fetchedAt:new Date().toISOString()},200);
+ }
+ if(body.action==="monitor"){
+  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId))return json({error:"orderId inválido"},400);
+  const {data:membership,error:me}=await admin.from("organization_memberships").select("role,status").eq("user_id",user.id).eq("status","active").in("role",["platform_owner","platform_admin","dispatcher"]).limit(1).maybeSingle();
+  if(me)return json({error:me.message},500);if(!membership)return json({error:"No autorizado para consultar el despacho"},403);
+  const [{data:order,error:oe},{data:offers,error:fe}]=await Promise.all([
+   admin.from("delivery_orders").select("id,order_code,status,assigned_rider_id,assigned_vehicle_id,updated_at").eq("id",body.orderId).maybeSingle(),
+   admin.from("delivery_assignment_offers").select("id,rider_id,vehicle_id,offer_status,offered_at,expires_at,responded_at,response_reason").eq("order_id",body.orderId).order("offered_at",{ascending:false}).limit(50)
+  ]);
+  if(oe||fe)return json({error:oe?.message||fe?.message},500);if(!order)return json({error:"Pedido no encontrado"},404);
+  const {data:routeMetric}=await admin.from("delivery_order_route_metrics").select("id,provider,profile,distance_meters,duration_seconds,origin,destination,route_evidence,calculated_at").eq("order_id",body.orderId).maybeSingle();
+  return json({order,route_metric:routeMetric||null,offers:(offers||[]).map(o=>({offer_id:o.id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,responded_at:o.responded_at,response_reason:o.response_reason})),fetchedAt:new Date().toISOString()},200);
+ }
+ return json({error:"Acción no reconocida"},400);
+});
+function statusFor(code?:string){if(code==="42501")return 403;if(code==="P0002")return 404;if(code==="23505"||code==="23514")return 409;return 400}
+function json(value:unknown,status:number){return new Response(JSON.stringify(value),{status,headers:{...cors,"Content-Type":"application/json"}})}

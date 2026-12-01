@@ -114,3 +114,9 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}
  .table-scroll th{letter-spacing:0;font-size:8px!important}
  .tablebox{overflow:hidden}
 }
+
+/* Rider operational payment and compensation summary */
+.offer-payment-summary{margin:14px 0;padding:13px 14px;border:1px solid rgba(37,99,235,.22);border-radius:14px;background:linear-gradient(135deg,rgba(37,99,235,.08),rgba(14,165,233,.05));}
+.offer-payment-summary p{margin:6px 0;color:var(--text,#172033);font-size:14px;line-height:1.45;}
+.offer-payment-summary p b{font-weight:750;}
+.offer-payment-summary small{display:block;margin:4px 0 8px;color:var(--muted,#64748b);font-size:12px;line-height:1.4;}

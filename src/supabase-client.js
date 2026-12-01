@@ -92,7 +92,8 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if(String(phone||"").replace(/\D/g,"").length<10) throw new Error("Captura un teléfono válido de al menos 10 dígitos.");
       if(!["bicycle","motorcycle","car"].includes(vehicleType)) throw new Error("Tipo de vehículo no válido.");
       return request("/rest/v1/rpc/update_my_speed_arrow_rider_profile",{method:"POST",body:JSON.stringify({p_legal_name:legalName,p_phone:phone,p_vehicle_type:vehicleType,p_registration_number:registrationNumber,p_make:make,p_model:model,p_model_year:modelYear?Number(modelYear):null})});
-    },\n    async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
+    },
+    async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
       if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\d{18}$/.test(String(clabe||""))) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
       const user=await this.verifySession();
       let photoPath=null;

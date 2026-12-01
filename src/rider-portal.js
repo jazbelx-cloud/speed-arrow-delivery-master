@@ -27,7 +27,7 @@ async function publishGps(position){
  currentPosition={lat:position.coords.latitude,lng:position.coords.longitude};
  const now=Date.now();if(now-lastLocationSentAt<10000)return;lastLocationSentAt=now;
  try{const c=config();const response=await fetch(c.url+'/functions/v1/rider-location',{method:'POST',headers:{apikey:c.anonKey,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({latitude:currentPosition.lat,longitude:currentPosition.lng,accuracyMeters:position.coords.accuracy,headingDegrees:position.coords.heading,speedMetersPerSecond:position.coords.speed})});if(!response.ok){const t=await response.text();throw new Error(t.slice(0,160))}}catch(e){console.warn('GPS SPEED ARROW:',e.message)}
- if(currentTab==='home')mountRiderMap({position:currentPosition,offers:pendingOffers});
+ if(currentTab==='home')mountRiderMap({position:currentPosition,offers:pendingOffers,activeOrders:activeDeliveries});
 }
 function startGpsTracking(){
  if(gpsWatchId!==null||!navigator.geolocation)return;

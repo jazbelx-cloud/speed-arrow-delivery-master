@@ -63,12 +63,18 @@ self.addEventListener('push', event => {
   }));
 });
 self.addEventListener('notificationclick', event => {
+  const data = event.notification.data || {};
   event.notification.close();
-  const target = new URL('./', self.location.href).href;
+  if (event.action === 'dismiss') return;
+  const target = new URL(data.url || '/rider.html', self.location.origin).href;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = windows.find(client => client.url.startsWith(target));
-    if (existing) { await existing.focus(); existing.postMessage({ type: 'DELIVERY_NOTIFICATION_CLICK', data: event.notification.data || {} }); }
-    else await self.clients.openWindow(target);
+    const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (existing) {
+      await existing.focus();
+      existing.postMessage({ type: 'SPEED_ARROW_OPEN_OFFER', data });
+    } else {
+      await self.clients.openWindow(target);
+    }
   })());
 });

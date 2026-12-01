@@ -65,6 +65,18 @@ Deno.serve(async(req:Request)=>{
    if(eventError)return json({error:"Pago registrado, pero no se pudo guardar el evento de auditoría. No avances; contacta operaciones."},500);
    return json({ok:true,already_confirmed:false,amount_cents:pickupAmount,confirmed_at:now},200);
   }
+  if(body.action==="advance_status"&&body.nextStatus==="delivered"&&order.status==="delivered"&&snapshot.delivery_collection?.status==="collected"){
+   const collection=snapshot.delivery_collection;
+   if(String(collection.method||"").toLowerCase()==="cash"&&Number(collection.amount_cents||0)>0){
+    const {data:priorCollectionEvent,error:priorCollectionError}=await admin.from("delivery_order_events").select("id").eq("order_id",order.id).eq("event_type","order.cash_collected").limit(1).maybeSingle();
+    if(priorCollectionError)return json({error:priorCollectionError.message},500);
+    if(!priorCollectionEvent){
+     const {error:collectionEventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.cash_collected",from_status:"at_delivery",to_status:"delivered",actor_user_id:user.id,notes:"Repartidor confirmó cobro en efectivo al cliente",metadata:{amount_cents:Number(collection.amount_cents),currency:collection.currency||"MXN",collection_method:"rider_attestation",rider_id:rider.id}});
+     if(collectionEventError)return json({error:collectionEventError.message},500);
+    }
+   }
+   return json({order:{id:order.id,status:order.status},delivery_collection:collection,already_completed:true},200);
+  }
   const transitions:Record<string,string>={assigned:"accepted",accepted:"at_pickup",at_pickup:"picked_up",picked_up:"in_transit",in_transit:"at_delivery",at_delivery:"delivered"};
   if(transitions[order.status]!==body.nextStatus)return json({error:"La entrega cambió de estado o el paso no corresponde. Actualiza tus entregas."},409);
   if(body.nextStatus==="picked_up"){
@@ -85,6 +97,11 @@ Deno.serve(async(req:Request)=>{
   const {data:updated,error:updateError}=await admin.from("delivery_orders").update({status:body.nextStatus,source_order_snapshot:nextSnapshot}).eq("id",body.orderId).eq("assigned_rider_id",rider.id).eq("status",order.status).select("id,order_code,status,updated_at").maybeSingle();
   if(updateError)return json({error:updateError.message},500);
   if(!updated)return json({error:"No se pudo confirmar el cambio; actualiza el pedido y vuelve a intentar."},409);
+  if(body.nextStatus==="delivered"&&nextSnapshot.delivery_collection?.status==="collected"){
+   const collection=nextSnapshot.delivery_collection;
+   const {error:collectionEventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.cash_collected",from_status:"at_delivery",to_status:"delivered",actor_user_id:user.id,notes:"Repartidor confirmó cobro en efectivo al cliente",metadata:{amount_cents:Number(collection.amount_cents),currency:collection.currency||"MXN",collection_method:"rider_attestation",rider_id:rider.id}});
+   if(collectionEventError)return json({error:"Entrega finalizada, pero el registro del efectivo cobrado quedó pendiente de sincronización. Actualiza el pedido para reintentar."},503);
+  }
   return json({order:updated,delivery_collection:nextSnapshot.delivery_collection||null},200);
  }
  if(body.action==="inbox"){

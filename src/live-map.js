@@ -93,7 +93,7 @@ function fit(map, points, zoom) {
 }
 function addressText(v) { if(!v)return 'Dirección por confirmar'; if(typeof v==='string')return v; return [v.address,v.street,v.reference,v.city].filter(Boolean).join(', ')||'Dirección por confirmar'; }
 
-export async function mountRiderMap({elementId='saRiderMap',position=null,offers=[]}={}) {
+export async function mountRiderMap({elementId='saRiderMap',position=null,offers=[],activeOrders=[]}={}) {
   const el=document.getElementById(elementId); if(!el)return;
   const meta=document.getElementById('saRiderRouteMeta');
   try {
@@ -106,17 +106,22 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
       const p=[Number(position.lng),Number(position.lat)]; points.push(p);
       addPin(gl,riderMap,p,'rider','TÚ','<b>Tu ubicación actual</b>',riderMarkers);
     }
-    const order=offers[0]?.order;
+    const active=activeOrders[0]||null;
+    const order=active||offers[0]?.order;
     if(order) {
       const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
       if(pickup){points.push(pickup);addPin(gl,riderMap,pickup,'pickup','R','<b>Recoger pedido</b><br>'+esc(addressText(order.pickup_address)),riderMarkers);}
       if(drop){points.push(drop);addPin(gl,riderMap,drop,'drop','E','<b>Entregar pedido</b><br>'+esc(addressText(order.delivery_address)),riderMarkers);}
-      const routePoints=[position?[Number(position.lng),Number(position.lat)]:null,pickup,drop].filter(Boolean);
+      const status=String(order.status||'pending');
+      const goingToDropoff=active&&['picked_up','in_transit','at_delivery'].includes(status);
+      const target=goingToDropoff?drop:pickup;
+      const routePoints=[position?[Number(position.lng),Number(position.lat)]:null,target||(pickup&&drop?pickup:null)].filter(Boolean);
+      if(!position&&pickup&&drop)routePoints.splice(0,routePoints.length,pickup,drop);
       if(routePoints.length>=2) {
-        try { const r=await drawLine(riderMap,routePoints,'sa-rider-route',riderLayers,'#246BFD'); if(meta)meta.textContent=r?'Ruta calculada con Mapbox':'No se pudo calcular la ruta.'; const d=document.getElementById('saRouteDistance'),t=document.getElementById('saRouteDuration'); if(d)d.textContent=r?(r.distance/1000).toFixed(2)+' km':'— km'; if(t)t.textContent=r?Math.max(1,Math.round(r.duration/60))+' min':'— min'; }
+        try { const r=await drawLine(riderMap,routePoints,'sa-rider-route',riderLayers,'#246BFD'); if(meta)meta.textContent=r?(active?(goingToDropoff?'Ruta actual hacia el cliente':'Ruta actual hacia el comercio'):'Ruta de la solicitud')+' · '+(r.distance/1000).toFixed(2)+' km · '+Math.max(1,Math.round(r.duration/60))+' min':'No se pudo calcular la ruta.'; const d=document.getElementById('saRouteDistance'),t=document.getElementById('saRouteDuration'); if(d)d.textContent=r?(r.distance/1000).toFixed(2)+' km':'— km'; if(t)t.textContent=r?Math.max(1,Math.round(r.duration/60))+' min':'— min'; }
         catch(e){if(meta)meta.textContent=e.message;}
       } else if(meta) meta.textContent='No hay suficientes ubicaciones verificables para trazar la ruta.';
-    } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la oferta.';
+    } else if(meta) meta.textContent=position?'Tu ubicación está visible. Cuando recibas una oferta o una entrega asignada aparecerán el negocio, el cliente y la ruta.':'Activa tu ubicación para mostrar tu posición y la ruta de la entrega.';
     fit(riderMap,points,13); setTimeout(()=>riderMap?.resize(),120);
   } catch(e) {
     if(riderMap){riderMap.remove();riderMap=null;}

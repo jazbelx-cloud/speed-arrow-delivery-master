@@ -1,0 +1,1 @@
+alter table public.delivery_orders add column if not exists source_order_snapshot jsonb not null default '{}'::jsonb; comment on column public.delivery_orders.source_order_snapshot is 'Minimal source order/payment snapshot supplied by trusted integrations for rider-facing pickup and collection instructions.';

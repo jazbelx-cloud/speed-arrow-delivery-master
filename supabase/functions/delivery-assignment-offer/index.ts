@@ -68,6 +68,14 @@ Deno.serve(async(req:Request)=>{
    if(metricError)return json({error:metricError.message},500);
    routeMetrics=Object.fromEntries((metrics||[]).map(m=>[m.order_id,m]));
   }
+  const compensationPreviews:Record<string,any>={};
+  if(activeIds.length){
+   const previews=await Promise.all(activeIds.map(async orderId=>{
+    const {data,error}=await userClient.rpc("my_rider_delivery_compensation_preview",{p_order_id:orderId});
+    return [orderId,error?null:data] as const;
+   }));
+   for(const [orderId,preview] of previews)compensationPreviews[orderId]=preview;
+  }
   const {data:historyRows,error:historyError}=await admin.from("delivery_orders").select("id,order_code,status,delivery_mode,service_type,pickup_address,delivery_address,recipient_name,updated_at,price_total_cents,price_currency").eq("assigned_rider_id",rider.id).in("status",["delivered","cancelled"]).order("updated_at",{ascending:false}).limit(100);
   if(historyError)return json({error:historyError.message},500);
   const historyIds=(historyRows||[]).map(o=>o.id);
@@ -76,7 +84,7 @@ Deno.serve(async(req:Request)=>{
   const accrualByOrder=Object.fromEntries(accruals.map(a=>[a.order_id,a]));
   const history=(historyRows||[]).map(o=>({...o,compensation:accrualByOrder[o.id]||null}));
   const finance={history,completed:history.filter(o=>o.status==="delivered"),total_cents:accruals.reduce((n,a)=>n+Number(a.total_pay_cents||0),0),pending_review_cents:accruals.filter(a=>a.status==="pending_review").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),approved_cents:accruals.filter(a=>a.status==="approved").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),paid_cents:accruals.filter(a=>a.status==="paid").reduce((n,a)=>n+Number(a.total_pay_cents||0),0),currency:"MXN"};
-  return json({rider:{id:rider.id,name:rider.legal_name,availability_status:rider.availability_status},offers:(offers||[]).filter(o=>orders[o.order_id]).map(o=>({offer_id:o.id,order_id:o.order_id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,candidate_snapshot:o.candidate_snapshot,order:enrichOrder(orders[o.order_id])})),active_orders:(activeRows||[]).map(o=>{const loc=pickupLocations[o.pickup_location_id];return {...enrichOrder(o),pickup_name:enrichOrder(o).merchant_name,pickup_address:{...(o.pickup_address||{}),formatted:o.pickup_address?.formatted||loc?.address?.formatted||null,latitude:loc?.latitude??o.pickup_address?.latitude??null,longitude:loc?.longitude??o.pickup_address?.longitude??null},route_metric:routeMetrics[o.id]||null};}),finance},200);
+  return json({rider:{id:rider.id,name:rider.legal_name,availability_status:rider.availability_status},offers:(offers||[]).filter(o=>orders[o.order_id]).map(o=>({offer_id:o.id,order_id:o.order_id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,candidate_snapshot:o.candidate_snapshot,order:enrichOrder(orders[o.order_id])})),active_orders:(activeRows||[]).map(o=>{const loc=pickupLocations[o.pickup_location_id];return {...enrichOrder(o),pickup_name:enrichOrder(o).merchant_name,pickup_address:{...(o.pickup_address||{}),formatted:o.pickup_address?.formatted||loc?.address?.formatted||null,latitude:loc?.latitude??o.pickup_address?.latitude??null,longitude:loc?.longitude??o.pickup_address?.longitude??null},route_metric:routeMetrics[o.id]||null,expected_compensation:compensationPreviews[o.id]||null};}),finance},200);
  }
  if(body.action==="accept"||body.action==="reject"){
   if(!body.offerId||!/^[0-9a-f-]{36}$/i.test(body.offerId))return json({error:"offerId inválido"},400);

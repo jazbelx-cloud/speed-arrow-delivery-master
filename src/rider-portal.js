@@ -3,9 +3,40 @@ import {mountRiderMap} from "./live-map.js?v=20261130-mapbox-5";
 const SUPABASE_URL="https://vznwhugakgeqxruhjldn.supabase.co";
 const SUPABASE_PUBLIC_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ";
 const STORE_KEY="jazbelx_delivery_master_02",root=document.querySelector("#riderPortal");
-let accessToken=sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=null,profile=null,profileVehicle=null,referralDashboard=null,financeData=null,currentTab="home",pendingOffers=[],activeDeliveries=[],busy=false,gpsWatchId=null,lastLocationSentAt=0,currentPosition=null,toastTimer=null,offerPollTimer=null,offersLoading=false,seenOfferIds=new Set(),offersInitialized=false,audioContext=null;
+let accessToken=sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=null,profile=null,profileVehicle=null,referralDashboard=null,financeData=null,currentTab="home",pendingOffers=[],activeDeliveries=[],busy=false,gpsWatchId=null,lastLocationSentAt=0,currentPosition=null,toastTimer=null,offerPollTimer=null,offersLoading=false,seenOfferIds=new Set(),offersInitialized=false,audioContext=null,sessionRefreshTimer=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function config(){try{const saved=JSON.parse(localStorage.getItem(STORE_KEY)||"{}").meta?.supabasePublicConfig||{};return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY,...saved}}catch{return {}}}
+function persistRiderSession(session){
+ accessToken=String(session?.accessToken||"");
+ if(!accessToken)throw new Error("Supabase no devolvió un token de acceso.");
+ sessionStorage.setItem("speed_arrow_rider_token",accessToken);
+ if(session?.refreshToken)localStorage.setItem("speed_arrow_rider_refresh_token",session.refreshToken);
+ if(session?.expiresAt)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expiresAt));
+ adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
+ scheduleSessionRefresh();
+}
+function clearRiderSession(){
+ accessToken="";
+ sessionStorage.removeItem("speed_arrow_rider_token");
+ localStorage.removeItem("speed_arrow_rider_refresh_token");
+ localStorage.removeItem("speed_arrow_rider_expires_at");
+ if(sessionRefreshTimer!==null){clearInterval(sessionRefreshTimer);sessionRefreshTimer=null;}
+}
+async function refreshRiderSession(force=false){
+ const refreshToken=localStorage.getItem("speed_arrow_rider_refresh_token");
+ const expiresAt=Number(localStorage.getItem("speed_arrow_rider_expires_at")||0);
+ if(!refreshToken)return false;
+ if(!force&&expiresAt&&expiresAt>Date.now()/1000+120)return false;
+ const authAdapter=createDeliverySupabaseAdapter({config:config(),accessToken:accessToken||"temporary-session-refresh-token-placeholder-000000000000000000"});
+ const session=await authAdapter.refreshSession(refreshToken);
+ persistRiderSession(session);
+ return true;
+}
+function scheduleSessionRefresh(){
+ if(sessionRefreshTimer!==null)clearInterval(sessionRefreshTimer);
+ sessionRefreshTimer=setInterval(()=>refreshRiderSession(false).catch(err=>console.warn("Renovación de sesión SPEED ARROW:",err.message)),60000);
+}
+
 function notice(t){root.innerHTML='<div class="rider-card"><h2>SPEED ARROW</h2><p>'+esc(t)+'</p></div>'}
 async function request(path,opts={}){const c=config(),r=await fetch(c.url+path,{...opts,headers:{apikey:c.anonKey,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",...(opts.headers||{})}}),raw=await r.text();let j={};try{j=raw?JSON.parse(raw):{}}catch{j={message:raw.slice(0,300)}}if(!r.ok)throw new Error(j.message||j.msg||j.error_description||j.error||"Error HTTP "+r.status);return j}
 function form(title,desc,fields,submit,extra=""){root.innerHTML='<div class="rider-card"><h2>'+title+'</h2><p class="muted">'+desc+'</p><form id="riderForm">'+fields.map(f=>'<div class="form-field"><label>'+f.label+'</label>'+(f.options?'<select class="field" name="'+f.name+'" '+(f.required?'required':'')+'>'+f.options.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select>':'<input class="field" name="'+f.name+'" '+(f.type?'type="'+f.type+'"':'')+' '+(f.accept?'accept="'+f.accept+'"':'')+' '+(f.required?'required':'')+' />')+'</div>').join('')+'<button class="btn" type="submit">Continuar</button><p id="formError" class="muted"></p></form>'+extra+'</div>';document.querySelector("#riderForm").addEventListener("submit",async e=>{e.preventDefault();const error=document.querySelector("#formError");try{await submit(Object.fromEntries(new FormData(e.currentTarget)))}catch(err){error.textContent=err.message}})}
@@ -80,10 +111,31 @@ async function toggleAvailability(){const b=document.querySelector("#availabilit
 async function respond(id,response){try{await adapter.respondToOffer({offerId:id,response,reason:"Respuesta desde portal SPEED ARROW"});toast(response==="accept"?"Entrega aceptada.":"Oferta rechazada.");await loadOffers(false);renderPortal()}catch(e){toast(e.message)}}
 async function enableNotifications(){if(!("Notification" in window)){toast("Este navegador no admite notificaciones.");return}try{const p=await Notification.requestPermission();if(p!=="granted"){toast("No se concedió permiso para notificaciones.");return}if("serviceWorker" in navigator)await navigator.serviceWorker.register("/service-worker.js");playOfferAlert();if(navigator.vibrate)navigator.vibrate(180);toast("Notificaciones, sonido y vibración habilitados en este dispositivo.");}catch(e){toast("No se pudieron activar las notificaciones: "+e.message)}}
 function toast(t){const el=document.querySelector("#toast");if(!el)return;clearTimeout(toastTimer);el.textContent=t;el.classList.add("visible");toastTimer=setTimeout(()=>{el.textContent="";el.classList.remove("visible")},3200)}
-function logout(){stopGpsTracking();stopOfferPolling();accessToken="";sessionStorage.removeItem("speed_arrow_rider_token");profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}
-function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contraseña de tu cuenta SPEED ARROW.",[{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],async f=>{const s=await adapter.signIn(f);accessToken=s.accessToken;sessionStorage.setItem("speed_arrow_rider_token",accessToken);adapter=createDeliverySupabaseAdapter({config:config(),accessToken});await loadProfile()},'<p class="muted">¿Aún no tienes cuenta? <button type="button" id="goSignup" class="text-link">Solicitar registro como repartidor</button></p>');document.querySelector("#goSignup").onclick=showSignup}
-function showSignup(){form("Registro de repartidor","Crea tu cuenta y envía tu solicitud a SPEED ARROW. Necesitarás tus datos bancarios y una fotografía.",[{name:"legalName",label:"Nombre completo",required:true},{name:"phone",label:"Teléfono",required:true},{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña (mínimo 8 caracteres)",type:"password",required:true},{name:"vehicleType",label:"Vehículo",options:[["motorcycle","Motocicleta"],["car","Automóvil"],["bicycle","Bicicleta"]],required:true},{name:"registrationNumber",label:"Placa / identificación"},{name:"make",label:"Marca"},{name:"model",label:"Modelo"},{name:"modelYear",label:"Año",type:"number"},{name:"bankName",label:"Banco",required:true},{name:"accountHolder",label:"Titular de la cuenta",required:true},{name:"clabe",label:"CLABE interbancaria (18 dígitos)",required:true},{name:"profilePhoto",label:"Foto de perfil (JPG, PNG o WEBP; máximo 5 MB)",type:"file",accept:"image/jpeg,image/png,image/webp",required:true},{name:"referralCode",label:"Código de referido (opcional)"}],async f=>{if(f.password.length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");if(f.phone.replace(/\D/g,"").length<10)throw new Error("Captura un teléfono válido de al menos 10 dígitos.");if(!/^\d{18}$/.test(String(f.clabe||"")))throw new Error("La CLABE debe contener exactamente 18 dígitos.");if(!f.profilePhoto||!f.profilePhoto.size||f.profilePhoto.size>5*1024*1024)throw new Error("Selecciona una fotografía de máximo 5 MB.");if(String(f.referralCode||"").trim()){await adapter.validateRiderReferralCode(f.referralCode);sessionStorage.setItem("speed_arrow_pending_referral_code",String(f.referralCode).trim().toUpperCase());}const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:location.origin+"/rider.html"});if(result.confirmationRequired){notice("Cuenta creada. Confirma tu correo y después inicia sesión para completar tu solicitud.");return}accessToken=result.accessToken;sessionStorage.setItem("speed_arrow_rider_token",accessToken);adapter=createDeliverySupabaseAdapter({config:config(),accessToken});await loadProfile()},'<p class="muted">¿Ya tienes cuenta? <button type="button" id="backLogin" class="text-link">Volver al acceso</button></p>');document.querySelector("#backLogin").onclick=showLogin}
-async function init(){if(new URLSearchParams(location.search).has('offer'))currentTab='deliveries';const c=config();if(!c.url||!c.anonKey){notice("No se encontró la configuración pública de Supabase.");return}const hash=new URLSearchParams(location.hash.slice(1)),token=hash.get("access_token");if(token){accessToken=token;sessionStorage.setItem("speed_arrow_rider_token",token);history.replaceState(null,"",location.pathname)}if(accessToken){adapter=createDeliverySupabaseAdapter({config:c,accessToken});try{await loadProfile();return}catch(e){accessToken="";sessionStorage.removeItem("speed_arrow_rider_token");toast(e.message)}}adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});showLogin()}
+function logout(){stopGpsTracking();stopOfferPolling();clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}
+function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contraseña de tu cuenta SPEED ARROW.",[{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],async f=>{const s=await adapter.signIn(f);persistRiderSession(s);await loadProfile()},'<p class="muted">¿Aún no tienes cuenta? <button type="button" id="goSignup" class="text-link">Solicitar registro como repartidor</button></p>');document.querySelector("#goSignup").onclick=showSignup}
+function showSignup(){form("Registro de repartidor","Crea tu cuenta y envía tu solicitud a SPEED ARROW. Necesitarás tus datos bancarios y una fotografía.",[{name:"legalName",label:"Nombre completo",required:true},{name:"phone",label:"Teléfono",required:true},{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña (mínimo 8 caracteres)",type:"password",required:true},{name:"vehicleType",label:"Vehículo",options:[["motorcycle","Motocicleta"],["car","Automóvil"],["bicycle","Bicicleta"]],required:true},{name:"registrationNumber",label:"Placa / identificación"},{name:"make",label:"Marca"},{name:"model",label:"Modelo"},{name:"modelYear",label:"Año",type:"number"},{name:"bankName",label:"Banco",required:true},{name:"accountHolder",label:"Titular de la cuenta",required:true},{name:"clabe",label:"CLABE interbancaria (18 dígitos)",required:true},{name:"profilePhoto",label:"Foto de perfil (JPG, PNG o WEBP; máximo 5 MB)",type:"file",accept:"image/jpeg,image/png,image/webp",required:true},{name:"referralCode",label:"Código de referido (opcional)"}],async f=>{if(f.password.length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");if(f.phone.replace(/\D/g,"").length<10)throw new Error("Captura un teléfono válido de al menos 10 dígitos.");if(!/^\d{18}$/.test(String(f.clabe||"")))throw new Error("La CLABE debe contener exactamente 18 dígitos.");if(!f.profilePhoto||!f.profilePhoto.size||f.profilePhoto.size>5*1024*1024)throw new Error("Selecciona una fotografía de máximo 5 MB.");if(String(f.referralCode||"").trim()){await adapter.validateRiderReferralCode(f.referralCode);sessionStorage.setItem("speed_arrow_pending_referral_code",String(f.referralCode).trim().toUpperCase());}const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:location.origin+"/rider.html"});if(result.confirmationRequired){notice("Cuenta creada. Confirma tu correo y después inicia sesión para completar tu solicitud.");return}persistRiderSession(result);await loadProfile()},'<p class="muted">¿Ya tienes cuenta? <button type="button" id="backLogin" class="text-link">Volver al acceso</button></p>');document.querySelector("#backLogin").onclick=showLogin}
+async function init(){
+ if(new URLSearchParams(location.search).has("offer"))currentTab="deliveries";
+ const c=config();
+ if(!c.url||!c.anonKey){notice("No se encontró la configuración pública de Supabase.");return}
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const token=hash.get("access_token"),hashRefresh=hash.get("refresh_token");
+ if(token){
+  persistRiderSession({accessToken:token,refreshToken:hashRefresh,expiresAt:hash.get("expires_at")||null});
+  history.replaceState(null,"",location.pathname);
+ }else if(localStorage.getItem("speed_arrow_rider_refresh_token")){
+  try{await refreshRiderSession(true)}
+  catch(e){clearRiderSession();toast("La sesión anterior venció. Inicia sesión nuevamente.")}
+ }else if(accessToken){
+  adapter=createDeliverySupabaseAdapter({config:c,accessToken});
+ }
+ if(accessToken){
+  try{await loadProfile();scheduleSessionRefresh();return}
+  catch(e){clearRiderSession();toast(e.message)}
+ }
+ adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+ showLogin();
+}
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(event.data?.type==="SPEED_ARROW_OPEN_OFFER"){currentTab="deliveries";loadOffers(false).then(()=>renderPortal());}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&adapter&&profile?.availability_status==='available')loadOffers(false)});window.addEventListener('focus',()=>{if(adapter&&profile?.availability_status==='available')loadOffers(false)});
 init();

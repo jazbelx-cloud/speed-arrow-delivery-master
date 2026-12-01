@@ -33,7 +33,7 @@ Deno.serve(async(req:Request)=>{
   const {data:rider,error:riderError}=await admin.from("riders").select("id,onboarding_status").eq("user_id",user.id).maybeSingle();
   if(riderError)return json({error:riderError.message},500);
   if(!rider||rider.onboarding_status!=="approved")return json({error:"Repartidor no autorizado"},403);
-  const {data:order,error:orderError}=await admin.from("delivery_orders").select("id,status,assigned_rider_id,source_order_snapshot").eq("id",body.orderId).maybeSingle();
+  const {data:order,error:orderError}=await admin.from("delivery_orders").select("id,organization_id,status,assigned_rider_id,source_order_snapshot").eq("id",body.orderId).maybeSingle();
   if(orderError)return json({error:orderError.message},500);
   if(!order)return json({error:"Entrega no encontrada"},404);
   if(order.assigned_rider_id!==rider.id)return json({error:"Esta entrega no está asignada a tu cuenta"},403);
@@ -47,7 +47,15 @@ Deno.serve(async(req:Request)=>{
    const pickupAmount=Number(pickupPayment.amount_due_cents||0);
    if(!cash)return json({error:"Este pedido no requiere pago en efectivo al restaurante."},409);
    if(pickupPayment.required!==true||pickupAmount<=0||pickupAmount!==expectedProducts)return json({error:"El pago al restaurante no está configurado correctamente. No recojas el pedido; solicita revisión de operaciones."},409);
-   if(pickupPayment.status==="confirmed")return json({ok:true,already_confirmed:true,amount_cents:pickupAmount},200);
+   if(pickupPayment.status==="confirmed"){
+    const {data:priorEvent,error:priorEventError}=await admin.from("delivery_order_events").select("id").eq("order_id",order.id).eq("event_type","order.pickup_payment_confirmed").limit(1).maybeSingle();
+    if(priorEventError)return json({error:priorEventError.message},500);
+    if(!priorEvent){
+     const {error:eventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.pickup_payment_confirmed",from_status:"at_pickup",to_status:"at_pickup",actor_user_id:user.id,notes:"Repartidor confirmó pago en efectivo al restaurante antes de recoger",metadata:{amount_cents:pickupAmount,currency:pickupPayment.currency||"MXN",confirmation_method:"rider_attestation",rider_id:rider.id}});
+     if(eventError)return json({error:eventError.message},500);
+    }
+    return json({ok:true,already_confirmed:true,amount_cents:pickupAmount},200);
+   }
    const now=new Date().toISOString();
    const nextSnapshot={...snapshot,pickup_payment:{...pickupPayment,status:"confirmed",confirmed_at:now,confirmed_by_rider_id:rider.id,confirmation_method:"rider_attestation"}};
    const {data:updated,error:updateError}=await admin.from("delivery_orders").update({source_order_snapshot:nextSnapshot}).eq("id",body.orderId).eq("assigned_rider_id",rider.id).eq("status","at_pickup").select("id,status").maybeSingle();

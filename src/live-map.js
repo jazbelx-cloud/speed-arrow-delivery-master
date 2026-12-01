@@ -59,11 +59,17 @@ function clearLines(map, list) {
   if (map && map.isStyleLoaded()) list.forEach(id => { if (map.getLayer(id+'-line')) map.removeLayer(id+'-line'); if (map.getLayer(id+'-casing')) map.removeLayer(id+'-casing'); if (map.getSource(id)) map.removeSource(id); });
   list.length = 0;
 }
+function addressPoint(address) {
+  if(!address||typeof address!=='object')return null;
+  const lat=Number(address.latitude??address.lat??address.coordinates?.[1]);
+  const lng=Number(address.longitude??address.lng??address.lon??address.coordinates?.[0]);
+  return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?[lng,lat]:null;
+}
 async function geocode(address) {
   if (!address) return null;
   const key = typeof address === 'string' ? address : JSON.stringify(address);
   if (geocodeCache.has(key)) return geocodeCache.get(key);
-  const query = typeof address === 'string' ? address : [address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
+  const query = typeof address === 'string' ? address : [address.formatted,address.address_line,address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
   try {
     const url = 'https://api.mapbox.com/geocoding/v5/mapbox.places/'+encodeURIComponent(query)+'.json?country=mx&limit=1&proximity='+OBREGON.join(',')+'&access_token='+encodeURIComponent(await getToken());
     const res = await fetch(url); if (!res.ok) throw new Error('Geocodificación no disponible');
@@ -91,7 +97,7 @@ function fit(map, points, zoom) {
   const bounds = new window.mapboxgl.LngLatBounds(points[0],points[0]); points.slice(1).forEach(p=>bounds.extend(p));
   map.fitBounds(bounds,{padding:55,maxZoom:15,duration:450});
 }
-function addressText(v) { if(!v)return 'Dirección por confirmar'; if(typeof v==='string')return v; return [v.address,v.street,v.reference,v.city].filter(Boolean).join(', ')||'Dirección por confirmar'; }
+function addressText(v) { if(!v)return 'Dirección por confirmar'; if(typeof v==='string')return v; return [v.formatted,v.address_line,v.address,v.street,v.reference,v.city].filter(Boolean).join(', ')||'Dirección por confirmar'; }
 
 export async function mountRiderMap({elementId='saRiderMap',position=null,offers=[],activeOrders=[]}={}) {
   const el=document.getElementById(elementId); if(!el)return;
@@ -109,7 +115,7 @@ export async function mountRiderMap({elementId='saRiderMap',position=null,offers
     const active=activeOrders[0]||null;
     const order=active||offers[0]?.order;
     if(order) {
-      const pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
+      const pickup=addressPoint(order.pickup_address)||await geocode(order.pickup_address),drop=addressPoint(order.delivery_address)||await geocode(order.delivery_address);
       if(pickup){points.push(pickup);addPin(gl,riderMap,pickup,'pickup','R','<b>Recoger pedido</b><br>'+esc(addressText(order.pickup_address)),riderMarkers);}
       if(drop){points.push(drop);addPin(gl,riderMap,drop,'drop','E','<b>Entregar pedido</b><br>'+esc(addressText(order.delivery_address)),riderMarkers);}
       const status=String(order.status||'pending');

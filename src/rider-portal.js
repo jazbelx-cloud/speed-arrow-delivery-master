@@ -10,8 +10,8 @@ function persistRiderSession(session){
  accessToken=String(session?.accessToken||"");
  if(!accessToken)throw new Error("Supabase no devolvió un token de acceso.");
  sessionStorage.setItem("speed_arrow_rider_token",accessToken);
- if(session?.refreshToken)localStorage.setItem("speed_arrow_rider_refresh_token",session.refreshToken);
- if(session?.expiresAt)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expiresAt));
+ if(session?.refreshToken)localStorage.setItem("speed_arrow_rider_refresh_token",session.refreshToken);else localStorage.removeItem("speed_arrow_rider_refresh_token");
+ if(session?.expiresAt)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expiresAt));else localStorage.removeItem("speed_arrow_rider_expires_at");
  adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
  scheduleSessionRefresh();
 }

@@ -131,6 +131,15 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     async adminRiderSettlementPreview() {
       return request("/rest/v1/rpc/admin_rider_settlement_preview", { method:"POST", body:"{}" });
     },
+    async adminRiderCompensationQueue() {
+      return request("/rest/v1/rpc/admin_rider_compensation_queue", { method:"POST", body:"{}" });
+    },
+    async adminReviewRiderCompensation(accrualId,decision,notes=null) {
+      return request("/rest/v1/rpc/admin_review_rider_compensation", { method:"POST", body:JSON.stringify({p_accrual_id:accrualId,p_decision:decision,p_notes:notes}) });
+    },
+    async adminRecordRiderCompensationSettlement(riderId,accrualIds,paymentMethod,paymentReference,notes=null) {
+      return request("/rest/v1/rpc/admin_record_rider_compensation_settlement", { method:"POST", body:JSON.stringify({p_rider_id:riderId,p_accrual_ids:accrualIds,p_payment_method:paymentMethod,p_payment_reference:paymentReference,p_notes:notes}) });
+    },
     async adminListRiderReferralEvents(referralId=null) {
       return request("/rest/v1/rpc/admin_list_rider_referral_events", { method:"POST", body:JSON.stringify({p_referral_id:referralId}) });
     },

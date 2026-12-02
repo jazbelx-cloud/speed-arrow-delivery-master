@@ -73,6 +73,7 @@ async function refreshAdminSettlements(options={}){
   const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
   await adapter.verifySession();
   remoteSettlementSnapshot=await adapter.adminRiderSettlementPreview();
+  remoteSettlementSnapshot.queue=await adapter.adminRiderCompensationQueue();
   remoteSettlementSnapshot.fetchedAt=new Date().toISOString();
   if(currentView==="settlements")render();
   if(!options.silent)toast("Corte de liquidaciones actualizado.");
@@ -84,11 +85,16 @@ async function refreshAdminSettlements(options={}){
 }
 function settlementsView(){
  if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Liquidaciones</h3><p class="muted">Inicia sesión como administrador para consultar el corte.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
- const snap=remoteSettlementSnapshot||{},s=snap.summary||{},items=snap.riders||[];
+ const snap=remoteSettlementSnapshot||{},s=snap.summary||{},items=snap.riders||[],accruals=snap.queue?.accruals||[];
  const rows=items.map(x=>row([esc(x.rider_name||"—"),String(x.delivery_count||0),money(x.approved_delivery_mxn),money(x.approved_market_bonus_mxn),money(x.referrals_approved_mxn),money(x.approved_to_settle_mxn),Number(x.referrals_review_count||0)>0?'<span class="muted">'+x.referrals_review_count+' por revisar · '+money(x.referrals_review_mxn)+'</span>':"—"]));
- return '<div class="panel"><div class="record-head"><div><h3>Corte de liquidaciones</h3><p class="muted">Estado de cuenta por repartidor. Solo se incluyen como liquidables los importes aprobados.</p></div><button class="btn secondary small" data-action="admin-settlements-refresh">Actualizar corte</button></div>'+(snap.error?'<div class="notice warning">'+esc(snap.error)+'</div>':"")+'<div class="stats"><div class="stat"><small>Entregas aprobadas</small><strong>'+money(s.delivery_approved_mxn)+'</strong></div><div class="stat"><small>Bonos Market aprobados</small><strong>'+money(s.market_bonus_approved_mxn)+'</strong></div><div class="stat"><small>Referidos aprobados</small><strong>'+money(s.referrals_approved_mxn)+'</strong></div><div class="stat"><small>Total por liquidar</small><strong>'+money(s.approved_to_settle_mxn)+'</strong></div></div><div class="stats"><div class="stat"><small>Entregas por revisar</small><strong>'+money(s.delivery_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos por revisar</small><strong>'+money(s.referrals_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos ya pagados</small><strong>'+money(s.referrals_paid_mxn)+'</strong></div><div class="stat"><small>Repartidores en corte</small><strong>'+Number(items.length)+'</strong></div></div><p class="muted">Última consulta: '+(snap.fetchedAt?new Date(snap.fetchedAt).toLocaleString("es-MX"):"—")+'</p>'+table(["Repartidor","Entregas","Pago entregas","Bono Market","Referidos aprobados","Total por liquidar","Pendiente de revisión"],rows)+'<div class="notice warning">Corte preliminar: no ejecuta transferencias ni marca pagos. Los pagos de entregas requieren acumulaciones aprobadas; la política de compensación sigue en borrador y no hay acumulaciones registradas actualmente.</div></div>';
-}
-function referralsView(){
+ const statusLabel={pending_review:"Por revisar",approved:"Aprobado · pendiente de pago",void:"Anulado"};
+ const accrualRows=accruals.map(x=>{
+  const state=x.settlement_id?"Pagado":statusLabel[x.status]||x.status;
+  const action=x.settlement_id?esc(x.payment_reference||"Pago registrado")+(x.paid_at?" · "+new Date(x.paid_at).toLocaleDateString("es-MX"):""):x.status==="pending_review"?'<button class="btn small" data-action="review-delivery-accrual" data-id="'+esc(x.accrual_id)+'" data-decision="approve">Aprobar</button> <button class="btn secondary small" data-action="review-delivery-accrual" data-id="'+esc(x.accrual_id)+'" data-decision="void">Anular</button>':x.status==="approved"?'<button class="btn small" data-action="pay-delivery-accrual" data-id="'+esc(x.accrual_id)+'" data-rider="'+esc(x.rider_id)+'">Registrar pago</button>':"—";
+  return row([esc(x.rider_name||"—"),esc(x.order_code||x.order_id||"—"),esc(x.vertical||"—"),Number(x.distance_km||0).toFixed(2)+" km",money(Number(x.total_pay_cents||0)/100),pill(state,x.settlement_id?"green":x.status==="approved"?"amber":""),action]);
+ });
+ return '<div class="panel"><div class="record-head"><div><h3>Corte y liquidaciones de repartidores</h3><p class="muted">Revisa cada devengo, aprueba importes y registra el pago real con referencia verificable.</p></div><button class="btn secondary small" data-action="admin-settlements-refresh">Actualizar corte</button></div>'+(snap.error?'<div class="notice warning">'+esc(snap.error)+'</div>':"")+'<div class="stats"><div class="stat"><small>Entregas aprobadas</small><strong>'+money(s.delivery_approved_mxn)+'</strong></div><div class="stat"><small>Bonos Market aprobados</small><strong>'+money(s.market_bonus_approved_mxn)+'</strong></div><div class="stat"><small>Referidos aprobados</small><strong>'+money(s.referrals_approved_mxn)+'</strong></div><div class="stat"><small>Total aprobado por liquidar</small><strong>'+money(s.approved_to_settle_mxn)+'</strong></div></div><div class="stats"><div class="stat"><small>Entregas por revisar</small><strong>'+money(s.delivery_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos por revisar</small><strong>'+money(s.referrals_pending_review_mxn)+'</strong></div><div class="stat"><small>Referidos ya pagados</small><strong>'+money(s.referrals_paid_mxn)+'</strong></div><div class="stat"><small>Repartidores en corte</small><strong>'+Number(items.length)+'</strong></div></div><p class="muted">Última consulta: '+(snap.fetchedAt?new Date(snap.fetchedAt).toLocaleString("es-MX"):"—")+'</p><h3>Devengos de entregas</h3>'+table(["Repartidor","Pedido","Vertical","Distancia","Importe","Estado","Acción"],accrualRows)+'<h3 style="margin-top:18px">Resumen por repartidor</h3>'+table(["Repartidor","Entregas","Pago entregas","Bono Market","Referidos aprobados","Total aprobado","Pendiente de revisión"],rows)+'<div class="notice warning">Registrar un pago aquí solo deja constancia de una transferencia o entrega de efectivo ya realizada. No envía dinero automáticamente.</div></div>';
+}function referralsView(){
  if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Programa de referidos</h3><p class="muted">Inicia sesión como administrador para revisar incentivos.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
  const snap=remoteReferralSnapshot||{},items=snap.referrals||[],s=snap.summary||{};
  const statusLabel={registered:"Registrado",active:"En progreso",qualified:"Calificado",approved:"Aprobado para pago",paid:"Pagado",rejected:"Rechazado"};
@@ -597,6 +603,20 @@ async function respondRemoteOffer(offerId,response){
  try{const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.respondToOffer({offerId,response,reason:response==="reject"?"Rechazo desde bandeja remota del repartidor":""});remoteRiderOffers=remoteRiderOffers.filter(o=>o.offer_id!==offerId);render();toast(response==="accept"?"Oferta aceptada en el servidor.":"Rechazo registrado en el servidor; el pedido del cliente permanece activo.");return result}catch(error){toast(`El servidor no confirmó la respuesta: ${error.message||error}`)}
 }
 
+async function reviewDeliveryAccrual(id,decision){
+ const notes=prompt(decision==="approve"?"Nota de aprobación (opcional):":"Motivo de anulación:");
+ if(notes===null)return;
+ try{const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();await adapter.adminReviewRiderCompensation(id,decision,notes);await refreshAdminSettlements({silent:true});toast(decision==="approve"?"Devengo aprobado.":"Devengo anulado.");}catch(error){toast("No se pudo actualizar el devengo: "+(error.message||error));}
+}
+async function payDeliveryAccrual(id,riderId){
+ const reference=prompt("Referencia de transferencia o recibo de efectivo (obligatoria):");
+ if(reference===null)return;
+ if(reference.trim().length<3){toast("La referencia debe tener al menos 3 caracteres.");return;}
+ const method=prompt("Método de pago: escribe bank_transfer, cash u other","bank_transfer");
+ if(method===null)return;
+ try{const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();await adapter.adminRecordRiderCompensationSettlement(riderId,[id],method.trim(),reference.trim());await refreshAdminSettlements({silent:true});toast("Pago registrado y vinculado al devengo.");}catch(error){toast("No se pudo registrar el pago: "+(error.message||error));}
+}
+
 function handleAction(a){
  const id=a.dataset.id;
  switch(a.dataset.action){
@@ -629,6 +649,8 @@ function handleAction(a){
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
  case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;
+ case "review-delivery-accrual":reviewDeliveryAccrual(id,a.dataset.decision);break;
+ case "pay-delivery-accrual":payDeliveryAccrual(id,a.dataset.rider);break;
  case "referral-filter":referralFilter=a.dataset.filter||"all";render();break;
  case "review-referral":reviewReferral(id,a.dataset.decision);break;
  case "pay-referral":payReferral(id);break;

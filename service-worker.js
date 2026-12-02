@@ -56,25 +56,39 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data?.text() ?? '' }; }
-  event.waitUntil(self.registration.showNotification(payload.title || 'SPEED ARROW', {
-    body: payload.body || 'Tienes una actualización de despacho.',
-    data: payload.data || {}, tag: payload.data?.offerId || payload.data?.orderId || 'speed-arrow-update',
-    renotify: true, requireInteraction: true, actions: [{ action: 'open-delivery', title: 'Ver y aceptar' }, { action: 'dismiss', title: 'Cerrar' }], icon: './assets/icon-192.png', badge: './assets/badge.svg'
-  }));
+  event.waitUntil((async () => {
+    const data = payload.data || {};
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = windows.filter(client => client.visibilityState === 'visible');
+    if (visible.length) {
+      for (const client of visible) client.postMessage({ type: 'SPEED_ARROW_PUSH_RECEIVED', data });
+      return; // En primer plano, la bandeja/polling avisa; evita duplicar el push.
+    }
+    await self.registration.showNotification(payload.title || 'SPEED ARROW', {
+      body: payload.body || 'Tienes una actualización de despacho.',
+      data, tag: data.offerId || data.orderId || 'speed-arrow-update',
+      renotify: true, requireInteraction: true,
+      actions: [{ action: 'open-delivery', title: 'Ver y aceptar' }, { action: 'dismiss', title: 'Cerrar' }],
+      icon: './assets/icon-192.png', badge: './assets/badge.svg'
+    });
+  })());
 });
 self.addEventListener('notificationclick', event => {
   const data = event.notification.data || {};
   event.notification.close();
   if (event.action === 'dismiss') return;
-  const target = new URL(data.url || '/rider.html', self.location.origin).href;
   event.waitUntil((async () => {
+    const targetUrl = new URL('/rider.html', self.location.origin);
+    if (data.offerId) targetUrl.searchParams.set('offer', String(data.offerId));
+    if (data.orderId) targetUrl.searchParams.set('order', String(data.orderId));
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
     if (existing) {
+      try { await existing.navigate(targetUrl.href); }
+      catch { existing.postMessage({ type: 'SPEED_ARROW_OPEN_OFFER', data }); }
       await existing.focus();
-      existing.postMessage({ type: 'SPEED_ARROW_OPEN_OFFER', data });
     } else {
-      await self.clients.openWindow(target);
+      await self.clients.openWindow(targetUrl.href);
     }
   })());
 });

@@ -422,7 +422,7 @@ function registerRiderOnline(){
   if(f.modelYear&&(!Number.isInteger(Number(f.modelYear))||Number(f.modelYear)<1900||Number(f.modelYear)>new Date().getFullYear()+1))return "El año del vehículo no es válido.";
   try{
    const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000",fetchImpl:fetch});
-   const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:`${window.location.origin}/rider.html`});
+   const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:"https://repartidores.ofertzone.com/rider.html"});
    if(result.confirmationRequired)return "La cuenta fue creada, pero Supabase no emitió sesión porque exige confirmar el correo. Después de confirmar e iniciar sesión en el portal del repartidor, completa los datos bancarios y la foto desde Cuenta.";
    sessionAccessToken=result.accessToken;
    addActivity(db(),"Solicitud remota de repartidor registrada",`${f.legalName} · ${f.vehicleType} · ${result.registration?.rider_id||"registro confirmado"}`);

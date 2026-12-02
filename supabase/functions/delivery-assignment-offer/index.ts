@@ -29,80 +29,14 @@ Deno.serve(async(req:Request)=>{
   return json({rider:updated},200);
  }
  if(body.action==="advance_status"||body.action==="confirm_pickup_payment"){
-  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId)||(body.action==="advance_status"&&!["accepted","at_pickup","picked_up","in_transit","at_delivery","delivered"].includes(body.nextStatus)))return json({error:"Solicitud de avance no válida"},400);
-  const {data:rider,error:riderError}=await admin.from("riders").select("id,onboarding_status").eq("user_id",user.id).maybeSingle();
-  if(riderError)return json({error:riderError.message},500);
-  if(!rider||rider.onboarding_status!=="approved")return json({error:"Repartidor no autorizado"},403);
-  const {data:order,error:orderError}=await admin.from("delivery_orders").select("id,organization_id,status,assigned_rider_id,source_order_snapshot").eq("id",body.orderId).maybeSingle();
-  if(orderError)return json({error:orderError.message},500);
-  if(!order)return json({error:"Entrega no encontrada"},404);
-  if(order.assigned_rider_id!==rider.id)return json({error:"Esta entrega no está asignada a tu cuenta"},403);
-  const snapshot=order.source_order_snapshot||{};
-  if(body.action==="confirm_pickup_payment"){
-   if(order.status!=="at_pickup")return json({error:"Solo puedes confirmar el pago cuando ya llegaste al restaurante."},409);
-   const customerPayment=snapshot.customer_payment||{};
-   const pickupPayment=snapshot.pickup_payment||{};
-   const cash=String(customerPayment.method||"").toLowerCase()==="cash"&&customerPayment.collect_at_delivery!==false;
-   const expectedProducts=Math.max(0,Number(snapshot.order_total_cents||0)-Number(snapshot.delivery_fee_cents||0));
-   const pickupAmount=Number(pickupPayment.amount_due_cents||0);
-   if(!cash)return json({error:"Este pedido no requiere pago en efectivo al restaurante."},409);
-   if(pickupPayment.required!==true||pickupAmount<=0||pickupAmount!==expectedProducts)return json({error:"El pago al restaurante no está configurado correctamente. No recojas el pedido; solicita revisión de operaciones."},409);
-   if(pickupPayment.status==="confirmed"){
-    const {data:priorEvent,error:priorEventError}=await admin.from("delivery_order_events").select("id").eq("order_id",order.id).eq("event_type","order.pickup_payment_confirmed").limit(1).maybeSingle();
-    if(priorEventError)return json({error:priorEventError.message},500);
-    if(!priorEvent){
-     const {error:eventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.pickup_payment_confirmed",from_status:"at_pickup",to_status:"at_pickup",actor_user_id:user.id,notes:"Repartidor confirmó pago en efectivo al restaurante antes de recoger",metadata:{amount_cents:pickupAmount,currency:pickupPayment.currency||"MXN",confirmation_method:"rider_attestation",rider_id:rider.id}});
-     if(eventError)return json({error:eventError.message},500);
-    }
-    return json({ok:true,already_confirmed:true,amount_cents:pickupAmount},200);
-   }
-   const now=new Date().toISOString();
-   const nextSnapshot={...snapshot,pickup_payment:{...pickupPayment,status:"confirmed",confirmed_at:now,confirmed_by_rider_id:rider.id,confirmation_method:"rider_attestation"}};
-   const {data:updated,error:updateError}=await admin.from("delivery_orders").update({source_order_snapshot:nextSnapshot}).eq("id",body.orderId).eq("assigned_rider_id",rider.id).eq("status","at_pickup").select("id,status").maybeSingle();
-   if(updateError)return json({error:updateError.message},500);
-   if(!updated)return json({error:"No se pudo registrar el pago; actualiza el pedido e inténtalo nuevamente."},409);
-   const {error:eventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.pickup_payment_confirmed",from_status:"at_pickup",to_status:"at_pickup",actor_user_id:user.id,notes:"Repartidor confirmó pago en efectivo al restaurante antes de recoger",metadata:{amount_cents:pickupAmount,currency:pickupPayment.currency||"MXN",confirmation_method:"rider_attestation",rider_id:rider.id}});
-   if(eventError)return json({error:"Pago registrado, pero no se pudo guardar el evento de auditoría. No avances; contacta operaciones."},500);
-   return json({ok:true,already_confirmed:false,amount_cents:pickupAmount,confirmed_at:now},200);
-  }
-  if(body.action==="advance_status"&&body.nextStatus==="delivered"&&order.status==="delivered"&&snapshot.delivery_collection?.status==="collected"){
-   const collection=snapshot.delivery_collection;
-   if(String(collection.method||"").toLowerCase()==="cash"&&Number(collection.amount_cents||0)>0){
-    const {data:priorCollectionEvent,error:priorCollectionError}=await admin.from("delivery_order_events").select("id").eq("order_id",order.id).eq("event_type","order.cash_collected").limit(1).maybeSingle();
-    if(priorCollectionError)return json({error:priorCollectionError.message},500);
-    if(!priorCollectionEvent){
-     const {error:collectionEventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.cash_collected",from_status:"at_delivery",to_status:"delivered",actor_user_id:user.id,notes:"Repartidor confirmó cobro en efectivo al cliente",metadata:{amount_cents:Number(collection.amount_cents),currency:collection.currency||"MXN",collection_method:"rider_attestation",rider_id:rider.id}});
-     if(collectionEventError)return json({error:collectionEventError.message},500);
-    }
-   }
-   return json({order:{id:order.id,status:order.status},delivery_collection:collection,already_completed:true},200);
-  }
-  const transitions:Record<string,string>={assigned:"accepted",accepted:"at_pickup",at_pickup:"picked_up",picked_up:"in_transit",in_transit:"at_delivery",at_delivery:"delivered"};
-  if(transitions[order.status]!==body.nextStatus)return json({error:"La entrega cambió de estado o el paso no corresponde. Actualiza tus entregas."},409);
-  if(body.nextStatus==="picked_up"){
-   const payment=snapshot.customer_payment||{};
-   const pickup=snapshot.pickup_payment||{};
-   const cash=String(payment.method||"").toLowerCase()==="cash"&&payment.collect_at_delivery!==false;
-   const expectedProducts=Math.max(0,Number(snapshot.order_total_cents||0)-Number(snapshot.delivery_fee_cents||0));
-   if(cash&&(pickup.required!==true||Number(pickup.amount_due_cents||0)!==expectedProducts||pickup.status!=="confirmed"))return json({error:"Primero confirma el pago completo de los productos al restaurante. No puedes liberar la recolección todavía."},409);
-  }
-  let nextSnapshot=snapshot;
-  if(body.nextStatus==="delivered"){
-   const payment=snapshot.customer_payment||{};
-   const amount=Number(payment.amount_due_cents||0);
-   const cash=String(payment.method||"").toLowerCase()==="cash"&&payment.collect_at_delivery!==false&&amount>0;
-   if(cash&&(!body.collection||body.collection.cashCollected!==true||Number(body.collection.amountCents)!==amount))return json({error:"Confirma el cobro exacto al cliente antes de finalizar. Importe esperado: "+(amount/100).toFixed(2)+" MXN."},409);
-   nextSnapshot={...snapshot,delivery_collection:{status:cash?"collected":"not_required",method:cash?"cash":String(payment.method||"unknown"),amount_cents:cash?amount:0,currency:payment.currency||"MXN",collected_by_rider_id:rider.id,confirmed_at:new Date().toISOString()}};
-  }
-  const {data:updated,error:updateError}=await admin.from("delivery_orders").update({status:body.nextStatus,source_order_snapshot:nextSnapshot}).eq("id",body.orderId).eq("assigned_rider_id",rider.id).eq("status",order.status).select("id,order_code,status,updated_at").maybeSingle();
-  if(updateError)return json({error:updateError.message},500);
-  if(!updated)return json({error:"No se pudo confirmar el cambio; actualiza el pedido y vuelve a intentar."},409);
-  if(body.nextStatus==="delivered"&&nextSnapshot.delivery_collection?.status==="collected"){
-   const collection=nextSnapshot.delivery_collection;
-   const {error:collectionEventError}=await admin.from("delivery_order_events").insert({organization_id:order.organization_id,order_id:order.id,event_type:"order.cash_collected",from_status:"at_delivery",to_status:"delivered",actor_user_id:user.id,notes:"Repartidor confirmó cobro en efectivo al cliente",metadata:{amount_cents:Number(collection.amount_cents),currency:collection.currency||"MXN",collection_method:"rider_attestation",rider_id:rider.id}});
-   if(collectionEventError)return json({error:"Entrega finalizada, pero el registro del efectivo cobrado quedó pendiente de sincronización. Actualiza el pedido para reintentar."},503);
-  }
-  return json({order:updated,delivery_collection:nextSnapshot.delivery_collection||null},200);
+  if(!body.orderId||!/^[0-9a-f-]{36}$/i.test(body.orderId)||(body.action==="advance_status"&&![ "accepted","at_pickup","picked_up","in_transit","at_delivery","delivered" ].includes(body.nextStatus)))return json({error:"Solicitud de avance no válida"},400);
+  const rpc=body.action==="confirm_pickup_payment"?"rider_confirm_pickup_payment":"rider_advance_delivery_status";
+  const args=body.action==="confirm_pickup_payment"
+   ?{p_order_id:body.orderId}
+   :{p_order_id:body.orderId,p_next_status:body.nextStatus,p_collection:body.collection??null};
+  const {data,error}=await userClient.rpc(rpc,args);
+  if(error)return json({error:error.message,code:error.code},statusFor(error.code));
+  return json(data,200);
  }
  if(body.action==="inbox"){
   const {data:rider,error:riderError}=await admin.from("riders").select("id,legal_name,onboarding_status,availability_status").eq("user_id",user.id).maybeSingle();

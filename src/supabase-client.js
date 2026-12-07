@@ -94,7 +94,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       return request("/rest/v1/rpc/update_my_speed_arrow_rider_profile",{method:"POST",body:JSON.stringify({p_legal_name:legalName,p_phone:phone,p_vehicle_type:vehicleType,p_registration_number:registrationNumber,p_make:make,p_model:model,p_model_year:modelYear?Number(modelYear):null})});
     },
     async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
-      if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\d{18}$/.test(String(clabe||""))) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
+      const normalizedClabe=String(clabe||"").replace(/\D/g,""); if (!String(bankName||"").trim() || !String(accountHolder||"").trim() || !/^\d{18}$/.test(normalizedClabe)) throw new Error("Completa banco, titular y CLABE de 18 dígitos.");
       const user=await this.verifySession();
       let photoPath=null;
       if (profilePhoto && profilePhoto.size) {
@@ -107,7 +107,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
         });
         if(!upload.ok){const msg=await upload.text();throw new Error("No se pudo guardar la foto: "+msg.slice(0,220))}
       }
-      return request("/rest/v1/rpc/save_speed_arrow_rider_private_details",{method:"POST",body:JSON.stringify({p_bank_name:bankName,p_account_holder:accountHolder,p_clabe:clabe,p_profile_photo_path:photoPath})});
+      return request("/rest/v1/rpc/save_speed_arrow_rider_private_details",{method:"POST",body:JSON.stringify({p_bank_name:bankName,p_account_holder:accountHolder,p_clabe:normalizedClabe,p_profile_photo_path:photoPath})});
     },
     async validateRiderReferralCode(code) {
       const clean=String(code||"").trim().toUpperCase();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'speed-arrow-rider-domain-0.4.2';
+const CACHE_NAME = 'speed-arrow-rider-domain-0.4.3';
 const IS_RIDER_HOST = ['repartidores.ofertzone.com', 'speedarrow.ofertzone.com'].includes(self.location.hostname);
 const APP_SHELL = IS_RIDER_HOST
   ? ['./rider.html', './rider.webmanifest', './src/styles.css', './src/rider-portal.js', './src/supabase-client.js', './assets/speed-arrow-logo.svg']
@@ -57,17 +57,23 @@ self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data?.text() ?? '' }; }
   event.waitUntil((async () => {
-    const data = payload.data || {};
+    const nested = payload.data && typeof payload.data === 'object' ? payload.data : {};
+    // Accept both legacy top-level fields and the current nested notification.data contract.
+    const data = { ...payload, ...nested };
+    delete data.data;
+    delete data.title;
+    delete data.body;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const visible = windows.filter(client => client.visibilityState === 'visible');
     if (visible.length) {
       for (const client of visible) client.postMessage({ type: 'SPEED_ARROW_PUSH_RECEIVED', data });
-      return; // En primer plano, la bandeja/polling avisa; evita duplicar el push.
+      return; // Foreground inbox handles the offer and its in-app alert.
     }
     await self.registration.showNotification(payload.title || 'SPEED ARROW', {
-      body: payload.body || 'Tienes una actualización de despacho.',
+      body: payload.body || 'Tienes una nueva oferta de entrega. Toca para verla y responder.',
       data, tag: data.offerId || data.orderId || 'speed-arrow-update',
-      renotify: true, requireInteraction: true,
+      timestamp: Date.now(), renotify: true, requireInteraction: true,
+      vibrate: [250, 120, 250, 120, 450],
       actions: [{ action: 'open-delivery', title: 'Ver y aceptar' }, { action: 'dismiss', title: 'Cerrar' }],
       icon: './assets/icon-192.png', badge: './assets/badge.svg'
     });

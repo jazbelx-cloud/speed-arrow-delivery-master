@@ -112,8 +112,13 @@ Deno.serve(async (req) => {
         continue
       }
       if (!subscriptions?.length) {
+        // A rider without any active Push endpoint must not remain eligible for new offers.
+        await db.from('riders').update({
+          availability_status: 'offline', updated_at: new Date().toISOString(),
+        }).eq('user_id', notification.user_id).eq('availability_status', 'available')
         await db.from('delivery_notifications').update({
           status: 'no_subscription', attempts: (notification.attempts || 0) + 1,
+          last_error: 'RIDER_HAS_NO_ACTIVE_PUSH_SUBSCRIPTION',
           updated_at: new Date().toISOString(),
         }).eq('id', notification.id)
         continue
@@ -154,6 +159,12 @@ Deno.serve(async (req) => {
         sent_at: sentAny ? new Date().toISOString() : null,
         last_error: sentAny ? null : 'ALL_PUSH_DELIVERIES_FAILED',
       }).eq('id', notification.id)
+      if (!sentAny && attempts >= 5) {
+        // After exhausting retries, stop dispatching new work to this unreachable device.
+        await db.from('riders').update({
+          availability_status: 'offline', updated_at: new Date().toISOString(),
+        }).eq('user_id', notification.user_id).eq('availability_status', 'available')
+      }
     }
 
     await db.from('delivery_worker_runs').update({

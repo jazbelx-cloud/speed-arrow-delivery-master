@@ -18,6 +18,9 @@ Deno.serve(async(req:Request)=>{
   if(!rider)return json({error:"No existe un perfil de repartidor para esta cuenta"},403);
   if(rider.onboarding_status!=="approved")return json({error:"Tu cuenta aún no está aprobada"},403);
   if(body.status==="available"){
+   const {count:pushCount,error:pushError}=await admin.from("delivery_push_subscriptions").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("active",true);
+   if(pushError)return json({error:"No se pudo verificar el registro de notificaciones",code:"PUSH_CHECK_FAILED"},500);
+   if(!pushCount)return json({error:"Activa las notificaciones de SPEED ARROW en este dispositivo antes de conectarte. Así podrás recibir ofertas en segundo plano.",code:"PUSH_SUBSCRIPTION_REQUIRED"},409);
    const {data:vehicles,error:vehicleError}=await admin.from("vehicles").select("id").eq("rider_id",rider.id).eq("status","active").eq("route_enabled",true).limit(1);
    if(vehicleError)return json({error:vehicleError.message},500);
    if(!vehicles?.length)return json({error:"Necesitas un vehículo aprobado y habilitado para rutas antes de conectarte"},409);

@@ -93,7 +93,7 @@ Deno.serve(async(req:Request)=>{
   if(historyError)return json({error:historyError.message},500);
   const historyIds=(historyRows||[]).map(o=>o.id);
   let accruals:any[]=[];
-  if(historyIds.length){const {data:rows,error:e}=await admin.from("rider_compensation_accruals").select("id,order_id,base_pay_cents,market_bonus_cents,total_pay_cents,currency,status,created_at").eq("rider_id",rider.id).in("order_id",historyIds);if(e)return json({error:e.message},500);accruals=rows||[];}
+  if(historyIds.length){const {data:rows,error:e}=await admin.from("rider_compensation_accruals").select("id,order_id,base_pay_cents,platform_share_cents,market_bonus_cents,total_pay_cents,currency,status,created_at").eq("rider_id",rider.id).in("order_id",historyIds);if(e)return json({error:e.message},500);accruals=rows||[];}
   const accrualIds=accruals.map(a=>a.id);
   let settledAccrualIds=new Set<string>();
   if(accrualIds.length){const {data:settlementItems,error:settlementError}=await admin.from("rider_compensation_settlement_items").select("accrual_id").eq("rider_id",rider.id).in("accrual_id",accrualIds);if(settlementError)return json({error:settlementError.message},500);settledAccrualIds=new Set((settlementItems||[]).map(x=>x.accrual_id));}

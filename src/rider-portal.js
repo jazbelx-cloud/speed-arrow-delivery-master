@@ -172,6 +172,20 @@ function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contra
  };
 }
 function showSignup(){form("Registro de repartidor","Crea tu cuenta y envía tu solicitud a SPEED ARROW. Necesitarás tus datos bancarios y una fotografía.",[{name:"legalName",label:"Nombre completo",required:true},{name:"phone",label:"Teléfono",required:true},{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña (mínimo 8 caracteres)",type:"password",required:true},{name:"vehicleType",label:"Vehículo",options:[["motorcycle","Motocicleta"],["car","Automóvil"],["bicycle","Bicicleta"]],required:true},{name:"registrationNumber",label:"Placa / identificación"},{name:"make",label:"Marca"},{name:"model",label:"Modelo"},{name:"modelYear",label:"Año",type:"number"},{name:"bankName",label:"Banco",required:true},{name:"accountHolder",label:"Titular de la cuenta",required:true},{name:"clabe",label:"CLABE interbancaria (18 dígitos)",required:true,hint:"Escribe los 18 dígitos sin espacios."},{name:"profilePhoto",label:"Foto de perfil (JPG, PNG o WEBP; máximo 5 MB)",type:"file",accept:"image/jpeg,image/png,image/webp",required:true},{name:"referralCode",label:"Código de referido (opcional)"}],async f=>{if(f.password.length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");if(f.phone.replace(/\D/g,"").length<10)throw new Error("Captura un teléfono válido de al menos 10 dígitos.");f.clabe=String(f.clabe||"").replace(/\D/g,"");if(!/^\d{18}$/.test(f.clabe))throw new Error("La CLABE debe contener exactamente 18 dígitos (puedes escribirla con espacios).");if(!f.profilePhoto||!f.profilePhoto.size||f.profilePhoto.size>5*1024*1024)throw new Error("Selecciona una fotografía de máximo 5 MB.");if(["motorcycle","car"].includes(f.vehicleType)&&(!String(f.registrationNumber||"").trim()||String(f.registrationNumber).trim().length<4||!String(f.make||"").trim()||!String(f.model||"").trim()))throw new Error("Para motocicleta o automóvil captura una placa válida, marca y modelo.");if(f.vehicleType==="bicycle"){f.registrationNumber="";f.make="";f.model="";f.modelYear="";}if(String(f.referralCode||"").trim()){await adapter.validateRiderReferralCode(f.referralCode);sessionStorage.setItem("speed_arrow_pending_referral_code",String(f.referralCode).trim().toUpperCase());}const result=await adapter.signUpRiderAccount({...f,profilePhoto:f.profilePhoto,emailRedirectTo:location.origin+"/rider.html"});if(result.confirmationRequired){notice("Cuenta creada. Confirma tu correo y después inicia sesión para completar tu solicitud.");return}persistRiderSession(result);await loadProfile()},'<p class="muted">¿Ya tienes cuenta? <button type="button" id="backLogin" class="text-link">Volver al acceso</button></p>');document.querySelector("#backLogin").onclick=showLogin}
+function showSessionRecovery(message="No se pudo validar la sesión por un problema de conexión. Tus credenciales siguen guardadas."){
+ root.innerHTML='<div class="rider-card"><h2>SESIÓN CONSERVADA</h2><p class="muted" id="sessionRecoveryMessage">'+esc(message)+'</p><button class="btn" id="retryRiderSession" type="button">Reintentar sesión</button><p class="muted" style="margin-top:12px">La sesión no se cerrará automáticamente. Solo se eliminará si eliges Cerrar sesión.</p><button class="text-link" id="manualRiderLogout" type="button">Cerrar sesión</button></div>';
+ document.querySelector("#retryRiderSession").onclick=async()=>{
+  const button=document.querySelector("#retryRiderSession"),label=document.querySelector("#sessionRecoveryMessage");
+  button.disabled=true;button.textContent="Reintentando…";
+  try{
+   if(localStorage.getItem("speed_arrow_rider_refresh_token"))await refreshRiderSession(true);
+   else if(!accessToken)throw new Error("No hay credenciales de sesión guardadas. Debes iniciar sesión nuevamente.");
+   else adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
+   await loadProfile();scheduleSessionRefresh();
+  }catch(e){label.textContent="No se pudo recuperar la sesión: "+e.message+" Tus credenciales no se borraron. Puedes volver a intentarlo.";button.disabled=false;button.textContent="Reintentar sesión";}
+ };
+ document.querySelector("#manualRiderLogout").onclick=logout;
+}
 async function init(){
  if(new URLSearchParams(location.search).has("offer"))currentTab="deliveries";
  const c=config();
@@ -181,15 +195,22 @@ async function init(){
  if(token){
   persistRiderSession({accessToken:token,refreshToken:hashRefresh,expiresAt:hash.get("expires_at")||null});
   history.replaceState(null,"",location.pathname);
- }else if(localStorage.getItem("speed_arrow_rider_refresh_token")){
+ }
+ if(localStorage.getItem("speed_arrow_rider_refresh_token")){
   try{await refreshRiderSession(true)}
-  catch(e){clearRiderSession();toast("La sesión anterior venció. Inicia sesión nuevamente.")}
+  catch(e){showSessionRecovery("No se pudo renovar la sesión en este momento. Puede ser un fallo temporal de red o del servicio. Las credenciales se conservaron.");return}
  }else if(accessToken){
   adapter=createDeliverySupabaseAdapter({config:c,accessToken});
  }
  if(accessToken){
   try{await loadProfile();scheduleSessionRefresh();return}
-  catch(e){clearRiderSession();toast(e.message)}
+  catch(e){
+   try{
+    if(await refreshRiderSession(true)){await loadProfile();scheduleSessionRefresh();return}
+   }catch(refreshError){console.warn("Recuperación de sesión SPEED ARROW:",refreshError.message)}
+   showSessionRecovery("No se pudo cargar tu cuenta: "+e.message+". La sesión permanece guardada; reintenta cuando se restablezca la conexión.");
+   return;
+  }
  }
  adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
  showLogin();

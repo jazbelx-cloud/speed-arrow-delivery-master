@@ -150,7 +150,7 @@ async function enableNotifications(){
  }catch(e){toast("No se pudieron activar las notificaciones: "+e.message);return false}
 }
 function toast(t){const el=document.querySelector("#toast");if(!el)return;clearTimeout(toastTimer);el.textContent=t;el.classList.add("visible");toastTimer=setTimeout(()=>{el.textContent="";el.classList.remove("visible")},3200)}
-function logout(){stopGpsTracking();stopOfferPolling();clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}
+async function logout(){try{if(profile?.availability_status==="available"){const result=await adapter.setRiderAvailability("offline");profile.availability_status=result.rider.availability_status;}stopGpsTracking();stopOfferPolling();clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}catch(error){toast("No se pudo cerrar la sesión: "+error.message)}}
 function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contraseña de tu cuenta SPEED ARROW.",[{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],async f=>{const s=await adapter.signIn(f);persistRiderSession(s);await loadProfile()},'<p class="muted">¿Aún no tienes cuenta? <button type="button" id="goSignup" class="text-link">Solicitar registro como repartidor</button></p>');document.querySelector("#goSignup").onclick=showSignup;
  const install=document.createElement("section");
  install.className="rider-card";

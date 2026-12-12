@@ -216,5 +216,34 @@ async function init(){
  showLogin();
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(["SPEED_ARROW_OPEN_OFFER","SPEED_ARROW_PUSH_RECEIVED"].includes(event.data?.type)){const data=event.data.data||{};requestedOfferId=String(data.offerId||requestedOfferId||"");requestedOrderId=String(data.orderId||requestedOrderId||"");currentTab="deliveries";if(adapter&&profile)loadOffers(false).then(()=>renderPortal());}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&adapter&&profile?.availability_status==='available')loadOffers(false)});window.addEventListener('focus',()=>{if(adapter&&profile?.availability_status==='available')loadOffers(false)});
+let saConnectivityState = navigator.onLine ? 'online' : 'offline';
+let saLastConnectivityAlertAt = 0;
+async function saConnectivityAlert(state){
+ if(!profile || profile.availability_status!=='available')return;
+ const now=Date.now();
+ if(now-saLastConnectivityAlertAt<15000)return;
+ saLastConnectivityAlertAt=now;
+ const title=state==='offline'?'SPEED ARROW: conexión interrumpida':'SPEED ARROW: conexión recuperada';
+ const body=state==='offline'
+  ?'No se detecta Internet. No cierres sesión. Recupera la conexión para recibir y sincronizar solicitudes.'
+  :'Ya hay conexión. Estamos sincronizando tus solicitudes pendientes.';
+ toast(body);
+ try{
+  if('Notification' in window && Notification.permission==='granted' && 'serviceWorker' in navigator){
+   const registration=await navigator.serviceWorker.ready;
+   await registration.showNotification(title,{body,tag:'speed-arrow-connectivity',renotify:true,requireInteraction:true,icon:'./assets/icon-192.png',badge:'./assets/badge.svg',data:{type:'connectivity',state}});
+  }
+ }catch(error){console.warn('Aviso de conexión SPEED ARROW:',error?.message||error)}
+}
+window.addEventListener('offline',()=>{saConnectivityState='offline';saConnectivityAlert('offline')});
+window.addEventListener('online',async()=>{
+ const wasOffline=saConnectivityState==='offline';
+ saConnectivityState='online';
+ if(wasOffline && profile?.availability_status==='available'){
+  await saConnectivityAlert('online');
+  await loadOffers(false);
+ }
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&adapter&&profile?.availability_status==='available'){if(!navigator.onLine){saConnectivityState='offline';saConnectivityAlert('offline')}else{saConnectivityState='online';loadOffers(false)}}});
+window.addEventListener('focus',()=>{if(adapter&&profile?.availability_status==='available'&&navigator.onLine)loadOffers(false)});
 init();

@@ -41,7 +41,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       const response = await fetchImpl(signupUrl.toString(), {
         method: "POST",
         headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, data: { display_name: legalName, phone } }),
+        body: JSON.stringify({ email, password, data: { display_name: legalName, phone, rider_registration: true, vehicle_type: vehicleType, registration_number: registrationNumber || null, make: make || null, model: model || null, model_year: modelYear ? Number(modelYear) : null } }),
       });
       const raw = await response.text();
       let body = null;

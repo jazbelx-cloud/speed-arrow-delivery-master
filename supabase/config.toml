@@ -18,3 +18,6 @@ verify_jwt = false
 
 [functions.delivery-offer-queue]
 verify_jwt = true
+
+[functions.delivery-fcm-token]
+verify_jwt = true

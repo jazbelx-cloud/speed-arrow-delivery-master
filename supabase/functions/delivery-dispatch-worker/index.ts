@@ -4,6 +4,58 @@ import webpush from 'npm:web-push@3.6.7'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 })
+
+let cachedFcmAccessToken: { value: string; expiresAt: number } | null = null
+const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+const textBase64Url = (value: string) => base64Url(new TextEncoder().encode(value))
+async function getFcmAccessToken() {
+  if (cachedFcmAccessToken && cachedFcmAccessToken.expiresAt > Date.now() + 60_000) return cachedFcmAccessToken.value
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')
+  if (!raw) throw new Error('FCM_NOT_CONFIGURED')
+  let account: { project_id?: string; client_email?: string; private_key?: string }
+  try { account = JSON.parse(raw) } catch { throw new Error('FCM_SERVICE_ACCOUNT_INVALID') }
+  if (!account.project_id || !account.client_email || !account.private_key) throw new Error('FCM_SERVICE_ACCOUNT_INVALID')
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, '')
+  const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0))
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
+  const now = Math.floor(Date.now() / 1000)
+  const unsigned = textBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' +
+    textBase64Url(JSON.stringify({ iss: account.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }))
+  const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)))
+  const assertion = unsigned + '.' + base64Url(signature)
+  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+  })
+  const tokenBody = await tokenResponse.json().catch(() => ({}))
+  if (!tokenResponse.ok || typeof tokenBody.access_token !== 'string') throw new Error('FCM_OAUTH_TOKEN_FAILED')
+  cachedFcmAccessToken = { value: tokenBody.access_token, expiresAt: Date.now() + Number(tokenBody.expires_in || 3600) * 1000 }
+  return cachedFcmAccessToken.value
+}
+async function sendFcm(token: string, notification: { title: string; body: string; data: Record<string, unknown> }) {
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')
+  if (!raw) throw new Error('FCM_NOT_CONFIGURED')
+  const account = JSON.parse(raw) as { project_id: string }
+  const accessToken = await getFcmAccessToken()
+  const data = Object.fromEntries(Object.entries(notification.data || {}).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]))
+  const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ message: {
+      token,
+      notification: { title: notification.title, body: notification.body },
+      data,
+      android: { priority: 'HIGH', notification: { channel_id: 'delivery_offers', sound: 'default' } },
+    } }),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const code = result?.error?.details?.find((item: { errorCode?: string }) => item.errorCode)?.errorCode || result?.error?.status || 'FCM_SEND_FAILED'
+    throw new Error(String(code))
+  }
+  return result
+}
+
 const constantTimeEqual = (a: string, b: string) => {
   if (!a || a.length !== b.length) return false
   let diff = 0
@@ -100,45 +152,37 @@ Deno.serve(async (req) => {
         .eq('id', notification.id).eq('status', 'pending').select('id').maybeSingle()
       if (!claimed) continue
 
-      const { data: subscriptions, error: subscriptionError } = await db.from('delivery_push_subscriptions')
-        .select('id,endpoint,p256dh,auth_secret')
-        .eq('user_id', notification.user_id).eq('active', true)
-      if (subscriptionError) {
+      const [{ data: subscriptions, error: subscriptionError }, { data: fcmTokens, error: fcmError }] = await Promise.all([
+        db.from('delivery_push_subscriptions').select('id,endpoint,p256dh,auth_secret').eq('user_id', notification.user_id).eq('active', true),
+        db.from('delivery_fcm_tokens').select('id,token').eq('user_id', notification.user_id).eq('active', true),
+      ])
+      if (subscriptionError || fcmError) {
         pushesFailed++
         await db.from('delivery_notifications').update({
           status: 'failed', attempts: (notification.attempts || 0) + 1,
-          last_error: 'SUBSCRIPTION_LOOKUP_FAILED', updated_at: new Date().toISOString(),
+          last_error: 'PUSH_TOKEN_LOOKUP_FAILED', updated_at: new Date().toISOString(),
         }).eq('id', notification.id)
         continue
       }
-      if (!subscriptions?.length) {
-        // Push is a delivery channel, not the rider's login or availability state.
-        // Keep the rider available; record the notification issue for operations.
+      if (!subscriptions?.length && !fcmTokens?.length) {
         await db.from('delivery_notifications').update({
           status: 'no_subscription', attempts: (notification.attempts || 0) + 1,
-          last_error: 'RIDER_HAS_NO_ACTIVE_PUSH_SUBSCRIPTION',
+          last_error: 'RIDER_HAS_NO_ACTIVE_PUSH_TOKEN',
           updated_at: new Date().toISOString(),
         }).eq('id', notification.id)
         continue
       }
 
+      const payloadData = notification.data && typeof notification.data === 'object'
+        ? notification.data as Record<string, unknown>
+        : {}
       let sentAny = false
-      for (const sub of subscriptions) {
+      for (const sub of subscriptions || []) {
         try {
-          const payloadData = notification.data && typeof notification.data === 'object'
-            ? notification.data as Record<string, unknown>
-            : {}
-          // Keep notification metadata both nested and at the top level.
-          // Older service workers read url/order identifiers from the top level.
           await webpush.sendNotification({
             endpoint: sub.endpoint,
             keys: { p256dh: sub.p256dh, auth: sub.auth_secret },
-          }, JSON.stringify({
-            ...payloadData,
-            title: notification.title,
-            body: notification.body,
-            data: payloadData,
-          }))
+          }, JSON.stringify({ ...payloadData, title: notification.title, body: notification.body, data: payloadData }))
           sentAny = true
           pushesSent++
         } catch (error) {
@@ -146,6 +190,19 @@ Deno.serve(async (req) => {
           const statusCode = (error as { statusCode?: number })?.statusCode
           if (statusCode === 404 || statusCode === 410) {
             await db.from('delivery_push_subscriptions').update({ active: false }).eq('id', sub.id)
+          }
+        }
+      }
+      for (const device of fcmTokens || []) {
+        try {
+          await sendFcm(device.token, { title: notification.title, body: notification.body, data: payloadData })
+          sentAny = true
+          pushesSent++
+        } catch (error) {
+          pushesFailed++
+          const code = String((error as Error)?.message || 'FCM_SEND_FAILED')
+          if (code.includes('UNREGISTERED') || code.includes('REGISTRATION_TOKEN_NOT_REGISTERED')) {
+            await db.from('delivery_fcm_tokens').update({ active: false, updated_at: new Date().toISOString() }).eq('id', device.id)
           }
         }
       }

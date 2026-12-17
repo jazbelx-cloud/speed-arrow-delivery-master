@@ -5,16 +5,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 class RiderApi(private val c:Context){
  companion object{const val BASE="https://vznwhugakgeqxruhjldn.supabase.co"}
- private fun call(path:String,body:JSONObject?=null):JSONObject{
+ private fun call(path:String,body:JSONObject?=null,retry:Boolean=true):JSONObject{
   val s=SecureSessionStore.read(c)?:throw Exception("Inicia sesión nuevamente.")
   val x=URL(BASE+path).openConnection() as HttpURLConnection
   x.requestMethod="POST";x.connectTimeout=15000;x.readTimeout=20000
   x.setRequestProperty("apikey",s.getString("anon_key"));x.setRequestProperty("Authorization","Bearer "+s.getString("access_token"));x.setRequestProperty("Content-Type","application/json")
   if(body!=null){x.doOutput=true;x.outputStream.use{it.write(body.toString().toByteArray())}}
   val code=x.responseCode;val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: "";x.disconnect()
-  if(code==401 && s.optString("refresh_token").isNotBlank()){
+  if(code==401 && retry && s.optString("refresh_token").isNotBlank()){
    refreshSession(s)
-   return call(path,body)
+   return call(path,body,false)
   }
   val j=try{JSONObject(raw)}catch(e:Exception){JSONObject().put("message",raw)}
   if(code !in 200..299)throw Exception(j.optString("error",j.optString("message","HTTP "+code)))

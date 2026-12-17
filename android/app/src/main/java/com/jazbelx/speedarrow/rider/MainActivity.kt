@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.ViewGroup
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -23,18 +22,17 @@ class MainActivity:Activity(){
  private fun task(work:()->String,done:(String)->Unit){pool.execute{val r=try{work()}catch(e:Exception){"!"+(e.message?:"Error")};runOnUiThread{if(r.startsWith("!"))Toast.makeText(this,r.drop(1),Toast.LENGTH_LONG).show() else done(r)}}}
  override fun onCreate(b:Bundle?){super.onCreate(b);permissions();if(SecureSessionStore.read(this)==null)login()else{home();refresh()}}
  private fun login(){shell();root.addView(label("SPEED ARROW RIDER",27f));root.addView(label("Acceso de repartidor"))
-  val email=EditText(this).apply{hint="Correo electrónico"};val pass=EditText(this).apply{hint="Contraseña";inputType=129};val anon=EditText(this).apply{hint="Clave pública anon de Supabase"}
-  root.addView(email);root.addView(pass);root.addView(anon)
-  root.addView(btn("INICIAR SESIÓN"){val e=email.text.toString().trim();val p=pass.text.toString();val k=anon.text.toString().trim();if(e.isBlank()||p.isBlank()||k.length<20){Toast.makeText(this,"Completa los tres campos.",Toast.LENGTH_LONG).show()}else task({RiderApi(this).login(e,p,k).toString()}){pass.setText("");registerFcm();home()}})
+  val email=EditText(this).apply{hint="Correo electrónico";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS}
+  val pass=EditText(this).apply{hint="Contraseña";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
+  root.addView(email);root.addView(pass)
+  root.addView(btn("INICIAR SESIÓN"){val e=email.text.toString().trim();val p=pass.text.toString();if(e.isBlank()||p.isBlank())Toast.makeText(this,"Ingresa tu correo y contraseña.",Toast.LENGTH_LONG).show()else task({RiderApi(this).login(e,p).toString()}){pass.setText("");registerFcm();home();refresh()}})
   root.addView(label("Usa tu cuenta habitual del portal SPEED ARROW. La aprobación y el vehículo habilitado se validan en el servidor.",13f))
  }
- private fun registerFcm(){FirebaseMessaging.getInstance().token.addOnCompleteListener{t->if(t.isSuccessful)pool.execute{try{RiderApi(this).registerToken(t.result)}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Registro FCM pendiente: "+e.message,Toast.LENGTH_LONG).show()}}}}}
+ private fun registerFcm(){FirebaseMessaging.getInstance().token.addOnCompleteListener{t->if(t.isSuccessful)pool.execute{try{RiderApi(this).registerToken(t.result)}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Registro de notificaciones pendiente: "+e.message,Toast.LENGTH_LONG).show()}}}}}
  private fun home(){shell();root.addView(label("SPEED ARROW RIDER",26f));root.addView(label(if(online)"CONECTADO" else "DESCONECTADO",18f))
-  root.addView(btn(if(online)"DESCONECTAR" else "CONECTAR"){toggle()})
-  root.addView(btn("ACTUALIZAR OFERTAS Y ENTREGAS"){refresh()})
+  root.addView(btn(if(online)"DESCONECTAR" else "CONECTAR"){toggle()});root.addView(btn("ACTUALIZAR OFERTAS Y ENTREGAS"){refresh()})
   root.addView(btn("CERRAR SESIÓN"){task({if(online)RiderApi(this).availability(false);stopService(Intent(this,RiderLocationService::class.java));SecureSessionStore.clear(this);"ok"}){online=false;login()}})
-  val data=inbox?:return
-  val offers=data.optJSONArray("offers")?:org.json.JSONArray();root.addView(label("OFERTAS ("+offers.length()+")",19f))
+  val data=inbox?:return;val offers=data.optJSONArray("offers")?:org.json.JSONArray();root.addView(label("OFERTAS ("+offers.length()+")",19f))
   for(i in 0 until offers.length()){val o=offers.optJSONObject(i)?:continue;val order=o.optJSONObject("order")?:JSONObject();val card=LinearLayout(this).apply{orientation=1;setPadding(12,8,12,8);setBackgroundColor(-1)}
    card.addView(label("Pedido "+order.optString("order_code"),18f));card.addView(label("Recoger: "+address(order.opt("pickup_address"))));card.addView(label("Entregar: "+address(order.opt("delivery_address"))))
    card.addView(btn("ACEPTAR"){answer(o.optString("offer_id"),true)});card.addView(btn("RECHAZAR"){answer(o.optString("offer_id"),false)});root.addView(card)
@@ -46,8 +44,7 @@ class MainActivity:Activity(){
   }
  }
  private fun address(v:Any?):String=when(v){is JSONObject->v.optString("formatted",v.toString());is String->v;else->"No disponible"}
- private fun toggle(){val on=!online
-  if(on&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){permissions();Toast.makeText(this,"Concede ubicación y vuelve a conectar.",Toast.LENGTH_LONG).show();return}
+ private fun toggle(){val on=!online;if(on&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){permissions();Toast.makeText(this,"Concede ubicación y vuelve a conectar.",Toast.LENGTH_LONG).show();return}
   task({RiderApi(this).availability(on).toString()}){online=on;if(on){ContextCompat.startForegroundService(this,Intent(this,RiderLocationService::class.java));registerFcm()}else stopService(Intent(this,RiderLocationService::class.java));home()}
  }
  private fun refresh(){task({RiderApi(this).inbox().toString()}){inbox=JSONObject(it);home()}}

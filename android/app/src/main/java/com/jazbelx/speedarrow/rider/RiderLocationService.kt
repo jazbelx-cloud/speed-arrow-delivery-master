@@ -24,5 +24,5 @@ class RiderLocationService:Service(),LocationListener{
  override fun onLocationChanged(l:Location){pool.execute{try{RiderApi(applicationContext).location(l.latitude,l.longitude,l.accuracy,if(l.hasBearing())l.bearing else null,if(l.hasSpeed())l.speed else null)}catch(_:Exception){}}}
  override fun onBind(i:Intent?):IBinder?=null
  override fun onStartCommand(i:Intent?,f:Int,id:Int)=START_STICKY
- override fun onDestroy(){try{lm.removeUpdates(this)}catch(_:Exception){};pool.shutdown();super.onDestroy()}
+ override fun onDestroy(){if(::lm.isInitialized){try{lm.removeUpdates(this)}catch(_:Exception){}};pool.shutdown();super.onDestroy()}
 }

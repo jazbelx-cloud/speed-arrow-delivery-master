@@ -59,7 +59,7 @@ class MainActivity:Activity(){
  private fun toggle(){val on=!online;if(on&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){permissions();Toast.makeText(this,"Concede ubicación y vuelve a conectar.",Toast.LENGTH_LONG).show();return}
   task({RiderApi(this).availability(on).toString()}){online=on;if(on){ContextCompat.startForegroundService(this,Intent(this,RiderLocationService::class.java));registerFcm()}else stopService(Intent(this,RiderLocationService::class.java));home()}
  }
- private fun refresh(){task({RiderApi(this).inbox().toString()}){inbox=JSONObject(it);home()}}
+ private fun refresh(){task({RiderApi(this).inbox().toString()}){inbox=JSONObject(it);online=inbox?.optJSONObject("rider")?.optString("availability_status")=="available";home()}}
  private fun answer(id:String,accept:Boolean){task({RiderApi(this).answer(id,accept).toString()}){Toast.makeText(this,if(accept)"Oferta aceptada" else "Oferta rechazada",Toast.LENGTH_LONG).show();refresh()}}
  private fun permissions(){val p=mutableListOf<String>();if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACCESS_FINE_LOCATION);if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.POST_NOTIFICATIONS);if(p.isNotEmpty())ActivityCompat.requestPermissions(this,p.toTypedArray(),44)}
  override fun onNewIntent(i:Intent){super.onNewIntent(i);if(SecureSessionStore.read(this)!=null)refresh()}

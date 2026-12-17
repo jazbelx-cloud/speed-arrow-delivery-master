@@ -21,7 +21,7 @@ class MainActivity:Activity(){
  private fun btn(s:String,fn:()->Unit)=Button(this).apply{text=s;setOnClickListener{fn()}}
  private fun shell(){root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(24,24,24,24);setBackgroundColor(0xfff2f6fb.toInt())};val sc=ScrollView(this);sc.addView(root);setContentView(sc)}
  private fun task(work:()->String,done:(String)->Unit){pool.execute{val r=try{work()}catch(e:Exception){"!"+(e.message?:"Error")};runOnUiThread{if(r.startsWith("!"))Toast.makeText(this,r.drop(1),Toast.LENGTH_LONG).show() else done(r)}}}
- override fun onCreate(b:Bundle?){super.onCreate(b);permissions();if(SecureSessionStore.read(this)==null)login()else home()}
+ override fun onCreate(b:Bundle?){super.onCreate(b);permissions();if(SecureSessionStore.read(this)==null)login()else{home();refresh()}}
  private fun login(){shell();root.addView(label("SPEED ARROW RIDER",27f));root.addView(label("Acceso de repartidor"))
   val email=EditText(this).apply{hint="Correo electrónico"};val pass=EditText(this).apply{hint="Contraseña";inputType=129};val anon=EditText(this).apply{hint="Clave pública anon de Supabase"}
   root.addView(email);root.addView(pass);root.addView(anon)

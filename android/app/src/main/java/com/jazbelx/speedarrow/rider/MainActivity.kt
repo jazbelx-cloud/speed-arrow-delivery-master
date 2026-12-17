@@ -45,7 +45,7 @@ class MainActivity:Activity(){
   root.addView(btn(if(online)"DESCONECTAR" else "CONECTAR"){toggle()});root.addView(btn("ACTUALIZAR OFERTAS Y ENTREGAS"){refresh()})
   root.addView(btn("CERRAR SESIÓN"){task({if(online)RiderApi(this).availability(false);stopService(Intent(this,RiderLocationService::class.java));SecureSessionStore.clear(this);"ok"}){online=false;login()}})
   val data=inbox?:return;val offers=data.optJSONArray("offers")?:org.json.JSONArray();root.addView(label("OFERTAS ("+offers.length()+")",19f))
-  for(i in 0 until offers.length()){val o=offers.optJSONObject(i)?:continue;val order=o.optJSONObject("order")?:JSONObject();val card=LinearLayout(this).apply{orientation=1;setPadding(12,8,12,8);setBackgroundColor(-1)}
+  for(i in 0 until offers.length()){val o=offers.optJSONObject(i)?:continue;val order=o.optJSONObject("order")?:JSONObject();val card=LinearLayout(this).apply{orientation=1;setPadding(14,12,14,12);setBackgroundColor(0xff0b2344.toInt())}
    card.addView(label("Pedido "+order.optString("order_code"),18f));card.addView(label("Recoger: "+address(order.opt("pickup_address"))));card.addView(label("Entregar: "+address(order.opt("delivery_address"))))
    card.addView(btn("ACEPTAR"){answer(o.optString("offer_id"),true)});card.addView(btn("RECHAZAR"){answer(o.optString("offer_id"),false)});root.addView(card)
   }

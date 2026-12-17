@@ -12,9 +12,23 @@ class RiderApi(private val c:Context){
   x.setRequestProperty("apikey",s.getString("anon_key"));x.setRequestProperty("Authorization","Bearer "+s.getString("access_token"));x.setRequestProperty("Content-Type","application/json")
   if(body!=null){x.doOutput=true;x.outputStream.use{it.write(body.toString().toByteArray())}}
   val code=x.responseCode;val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: "";x.disconnect()
+  if(code==401 && s.optString("refresh_token").isNotBlank()){
+   refreshSession(s)
+   return call(path,body)
+  }
   val j=try{JSONObject(raw)}catch(e:Exception){JSONObject().put("message",raw)}
   if(code !in 200..299)throw Exception(j.optString("error",j.optString("message","HTTP "+code)))
   return j
+ }
+ private fun refreshSession(old:JSONObject){
+  val x=URL(BASE+"/auth/v1/token?grant_type=refresh_token").openConnection() as HttpURLConnection
+  x.requestMethod="POST";x.connectTimeout=15000;x.readTimeout=20000;x.doOutput=true
+  x.setRequestProperty("apikey",old.getString("anon_key"));x.setRequestProperty("Content-Type","application/json")
+  x.outputStream.use{it.write(JSONObject().put("refresh_token",old.getString("refresh_token")).toString().toByteArray())}
+  val code=x.responseCode;val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: "";x.disconnect()
+  val updated=try{JSONObject(raw)}catch(e:Exception){JSONObject()}
+  if(code !in 200..299||updated.optString("access_token").isBlank())throw Exception("La sesión expiró. Inicia sesión nuevamente.")
+  updated.put("anon_key",old.getString("anon_key"));SecureSessionStore.save(c,updated)
  }
  fun login(email:String,password:String,anon:String):JSONObject{
   val x=URL(BASE+"/auth/v1/token?grant_type=password").openConnection() as HttpURLConnection

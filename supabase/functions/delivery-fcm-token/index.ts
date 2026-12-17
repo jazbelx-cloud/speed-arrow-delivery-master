@@ -40,6 +40,10 @@ Deno.serve(async (req) => {
   if (body.action === 'save') {
     const token = typeof body.token === 'string' ? body.token.trim() : ''
     if (token.length < 80 || token.length > 4096 || /\s/.test(token)) return json({ error: 'INVALID_FCM_TOKEN' }, 400)
+    const { data: existingToken, error: existingTokenError } = await admin.from('delivery_fcm_tokens')
+      .select('user_id').eq('token', token).maybeSingle()
+    if (existingTokenError) return json({ error: 'FCM_TOKEN_LOOKUP_FAILED' }, 500)
+    if (existingToken && existingToken.user_id !== authData.user.id) return json({ error: 'FCM_TOKEN_ALREADY_BOUND' }, 409)
     const { error } = await admin.from('delivery_fcm_tokens').upsert({
       user_id: authData.user.id,
       token,

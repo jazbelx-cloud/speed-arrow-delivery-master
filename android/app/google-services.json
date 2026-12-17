@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "22001822134",
+    "project_id": "jazbelx-speed-arrow",
+    "storage_bucket": "jazbelx-speed-arrow.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:22001822134:android:6c9b4fa3b581737b587917",
+        "android_client_info": {
+          "package_name": "com.jazbelx.speedarrow.rider"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4e60l0U6M1lfiNutoYjWrmla07OJYl9c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -15,7 +15,7 @@ async function getFcmAccessToken() {
   let account: { project_id?: string; client_email?: string; private_key?: string }
   try { account = JSON.parse(raw) } catch { throw new Error('FCM_SERVICE_ACCOUNT_INVALID') }
   if (!account.project_id || !account.client_email || !account.private_key) throw new Error('FCM_SERVICE_ACCOUNT_INVALID')
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, '')
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '')
   const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0))
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
   const now = Math.floor(Date.now() / 1000)

@@ -25,6 +25,13 @@ class MainActivity : Activity() {
 
     inner class RiderBridge {
         @JavascriptInterface
+        fun getStoredSession(): String {
+            val current = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return "" }
+            if (current.scheme != "https" || current.host != portalHost) return ""
+            return try { SecureSessionStore.read(applicationContext)?.toString() ?: "" } catch (_: Exception) { "" }
+        }
+
+        @JavascriptInterface
         fun syncSession(accessToken: String, refreshToken: String, expiresAt: Double) {
             if (accessToken.length < 30) return
             val session = JSONObject()
@@ -180,14 +187,10 @@ class MainActivity : Activity() {
     }
 
     private fun syncExistingSession() {
+        // The trusted portal restores the encrypted native session through RiderBridge
+        // when its JavaScript initializes. Tokens are never injected into external pages.
         val session = SecureSessionStore.read(this) ?: return
-        val expires = session.optDouble("expires_at", 0.0)
-        if (expires > System.currentTimeMillis() / 1000.0 + 60) {
-            try {
-                val rider = RiderApi(this)
-                // Refresh is performed by the portal; this only preserves the native background session.
-            } catch (_: Exception) {}
-        }
+        if (session.optString("access_token").length < 30) SecureSessionStore.clear(this)
     }
 
     private fun hasLocationPermission(): Boolean =

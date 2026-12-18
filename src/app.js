@@ -670,7 +670,8 @@ function handleAction(a){
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
- case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;\n case "admin-support-refresh":remoteSupportSnapshot=null;refreshAdminSupport();break;
+ case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;
+ case "admin-support-refresh":remoteSupportSnapshot=null;refreshAdminSupport();break;
  case "review-delivery-accrual":reviewDeliveryAccrual(id,a.dataset.decision);break;
  case "pay-delivery-accrual":payDeliveryAccrual(id,a.dataset.rider);break;
  case "referral-filter":referralFilter=a.dataset.filter||"all";render();break;

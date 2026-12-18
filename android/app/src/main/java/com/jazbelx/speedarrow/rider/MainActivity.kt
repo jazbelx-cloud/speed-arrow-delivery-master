@@ -1,67 +1,209 @@
 package com.jazbelx.speedarrow.rider
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.*
-import android.content.res.ColorStateList
-import android.graphics.Typeface
-import android.view.Gravity
+import android.webkit.*
+import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
-import java.util.concurrent.Executors
-class MainActivity:Activity(){
- private val pool=Executors.newSingleThreadExecutor()
- private lateinit var root:LinearLayout
- private var online=false
- private var inbox:JSONObject?=null
- private fun label(s:String,size:Float=15f)=TextView(this).apply{text=s;textSize=size;setTextColor(0xfff2f8ff.toInt());setPadding(0,8,0,8)}
- private fun btn(s:String,fn:()->Unit)=Button(this).apply{text=s;isAllCaps=true;setTextColor(0xff06172f.toInt());typeface=Typeface.DEFAULT_BOLD;backgroundTintList=ColorStateList.valueOf(0xff08c5e8.toInt());setOnClickListener{fn()}}
- private fun shell(){root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(22,22,22,22);setBackgroundColor(0xff06172f.toInt())};val sc=ScrollView(this);sc.addView(root);setContentView(sc)}
- private fun brandHeader():LinearLayout {
-  val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(0,12,0,22)}
-  val word=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-  word.addView(TextView(this).apply{text="Speed";textSize=30f;setTextColor(0xffffffff.toInt());typeface=Typeface.create("sans-serif",Typeface.BOLD_ITALIC)})
-  word.addView(TextView(this).apply{text="Arrow";textSize=30f;setTextColor(0xff08c5e8.toInt());typeface=Typeface.create("sans-serif",Typeface.BOLD_ITALIC)})
-  wrap.addView(word)
-  wrap.addView(TextView(this).apply{text="LOGÍSTICA PROFESIONAL";textSize=10f;letterSpacing=.22f;setTextColor(0xffa8c8e9.toInt());typeface=Typeface.DEFAULT_BOLD;gravity=Gravity.CENTER})
-  return wrap
- }
- private fun task(work:()->String,done:(String)->Unit){pool.execute{val r=try{work()}catch(e:Exception){"!"+(e.message?:"Error")};runOnUiThread{if(r.startsWith("!"))Toast.makeText(this,r.drop(1),Toast.LENGTH_LONG).show() else done(r)}}}
- override fun onCreate(b:Bundle?){super.onCreate(b);permissions();if(SecureSessionStore.read(this)==null)login()else{home();refresh()}}
- private fun login(){shell();root.addView(brandHeader());root.addView(label("ACCESO DE REPARTIDOR",13f))
-  val email=EditText(this).apply{hint="Correo electrónico";setTextColor(0xffffffff.toInt());setHintTextColor(0xff91abc9.toInt());backgroundTintList=ColorStateList.valueOf(0xff08c5e8.toInt());inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS}
-  val pass=EditText(this).apply{hint="Contraseña";setTextColor(0xffffffff.toInt());setHintTextColor(0xff91abc9.toInt());backgroundTintList=ColorStateList.valueOf(0xff08c5e8.toInt());inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
-  root.addView(email);root.addView(pass)
-  root.addView(btn("INICIAR SESIÓN"){val e=email.text.toString().trim();val p=pass.text.toString();if(e.isBlank()||p.isBlank())Toast.makeText(this,"Ingresa tu correo y contraseña.",Toast.LENGTH_LONG).show()else task({RiderApi(this).login(e,p).toString()}){pass.setText("");registerFcm();home();refresh()}})
-  root.addView(label("Usa tu cuenta habitual del portal SPEED ARROW. La aprobación y el vehículo habilitado se validan en el servidor.",13f))
- }
- private fun registerFcm(){FirebaseMessaging.getInstance().token.addOnCompleteListener{t->if(t.isSuccessful)pool.execute{try{RiderApi(this).registerToken(t.result)}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Registro de notificaciones pendiente: "+e.message,Toast.LENGTH_LONG).show()}}}}}
- private fun home(){shell();root.addView(brandHeader());root.addView(label(if(online)"● CONECTADO" else "● DESCONECTADO",18f))
-  root.addView(btn(if(online)"DESCONECTAR" else "CONECTAR"){toggle()});root.addView(btn("ACTUALIZAR OFERTAS Y ENTREGAS"){refresh()})
-  root.addView(btn("CERRAR SESIÓN"){task({if(online)RiderApi(this).availability(false);stopService(Intent(this,RiderLocationService::class.java));SecureSessionStore.clear(this);"ok"}){online=false;login()}})
-  val data=inbox?:return;val offers=data.optJSONArray("offers")?:org.json.JSONArray();root.addView(label("OFERTAS ("+offers.length()+")",19f))
-  for(i in 0 until offers.length()){val o=offers.optJSONObject(i)?:continue;val order=o.optJSONObject("order")?:JSONObject();val card=LinearLayout(this).apply{orientation=1;setPadding(14,12,14,12);setBackgroundColor(0xff0b2344.toInt())}
-   card.addView(label("Pedido "+order.optString("order_code"),18f));card.addView(label("Recoger: "+address(order.opt("pickup_address"))));card.addView(label("Entregar: "+address(order.opt("delivery_address"))))
-   card.addView(btn("ACEPTAR"){answer(o.optString("offer_id"),true)});card.addView(btn("RECHAZAR"){answer(o.optString("offer_id"),false)});root.addView(card)
-  }
-  val active=data.optJSONArray("active_orders")?:org.json.JSONArray();root.addView(label("ENTREGAS ACTIVAS ("+active.length()+")",19f))
-  for(i in 0 until active.length()){val o=active.optJSONObject(i)?:continue;val id=o.optString("id");val status=o.optString("status");val next=when(status){"accepted"->"at_pickup";"at_pickup"->"picked_up";"picked_up"->"in_transit";"in_transit"->"at_delivery";"at_delivery"->"delivered";else->null}
-   root.addView(label("Pedido "+o.optString("order_code")+" · "+status,16f));root.addView(label("Destino: "+address(o.opt("delivery_address"))))
-   if(next!=null)root.addView(btn("AVANZAR A "+next.uppercase()){task({RiderApi(this).advance(id,next).toString()}){refresh()}})
-  }
- }
- private fun address(v:Any?):String=when(v){is JSONObject->v.optString("formatted",v.toString());is String->v;else->"No disponible"}
- private fun toggle(){val on=!online;if(on&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){permissions();Toast.makeText(this,"Concede ubicación y vuelve a conectar.",Toast.LENGTH_LONG).show();return}
-  task({RiderApi(this).availability(on).toString()}){online=on;if(on){ContextCompat.startForegroundService(this,Intent(this,RiderLocationService::class.java));registerFcm()}else stopService(Intent(this,RiderLocationService::class.java));home()}
- }
- private fun refresh(){task({RiderApi(this).inbox().toString()}){inbox=JSONObject(it);online=inbox?.optJSONObject("rider")?.optString("availability_status")=="available";home()}}
- private fun answer(id:String,accept:Boolean){task({RiderApi(this).answer(id,accept).toString()}){Toast.makeText(this,if(accept)"Oferta aceptada" else "Oferta rechazada",Toast.LENGTH_LONG).show();refresh()}}
- private fun permissions(){val p=mutableListOf<String>();if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACCESS_FINE_LOCATION);if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.POST_NOTIFICATIONS);if(p.isNotEmpty())ActivityCompat.requestPermissions(this,p.toTypedArray(),44)}
- override fun onNewIntent(i:Intent){super.onNewIntent(i);if(SecureSessionStore.read(this)!=null)refresh()}
- override fun onDestroy(){pool.shutdown();super.onDestroy()}
+
+class MainActivity : Activity() {
+    private lateinit var webView: WebView
+    private var fileChooser: ValueCallback<Array<Uri>>? = null
+    private val portalHost = "repartidores.ofertzone.com"
+    private val portalUrl = "https://repartidores.ofertzone.com"
+
+    inner class RiderBridge {
+        @JavascriptInterface
+        fun syncSession(accessToken: String, refreshToken: String, expiresAt: Double) {
+            if (accessToken.length < 30) return
+            val session = JSONObject()
+                .put("access_token", accessToken)
+                .put("refresh_token", refreshToken)
+                .put("expires_at", expiresAt)
+            SecureSessionStore.save(applicationContext, session)
+        }
+
+        @JavascriptInterface
+        fun clearSession() {
+            SecureSessionStore.clear(applicationContext)
+            stopService(Intent(applicationContext, RiderLocationService::class.java))
+        }
+
+        // Called only after the portal confirms the availability change with Supabase.
+        @JavascriptInterface
+        fun setAvailability(available: Boolean) {
+            runOnUiThread {
+                if (available) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED ||
+                        ContextCompat.checkSelfPermission(
+                            this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        Toast.makeText(this@MainActivity, "Permite la ubicación para compartir tu ruta.", Toast.LENGTH_LONG).show()
+                        requestRuntimePermissions()
+                        return@runOnUiThread
+                    }
+                    ContextCompat.startForegroundService(
+                        this@MainActivity, Intent(this@MainActivity, RiderLocationService::class.java)
+                    )
+                } else {
+                    stopService(Intent(this@MainActivity, RiderLocationService::class.java))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun ensurePush() {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                val ok = if (task.isSuccessful && !task.result.isNullOrBlank()) {
+                    try {
+                        RiderApi(applicationContext).registerToken(task.result)
+                        true
+                    } catch (_: Exception) { false }
+                } else false
+                runOnUiThread {
+                    val value = if (ok) "true" else "false"
+                    webView.evaluateJavascript("window.__saNativePushReady && window.__saNativePushReady($value)", null)
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(5, 18, 38)
+        window.navigationBarColor = android.graphics.Color.rgb(5, 18, 38)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        webView = WebView(this)
+        webView.setBackgroundColor(android.graphics.Color.rgb(5, 18, 38))
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            loadsImagesAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_DEFAULT
+            if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        webView.addJavascriptInterface(RiderBridge(), "AndroidRider")
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                if (uri.scheme == "https" && uri.host == portalHost) return false
+                if (uri.scheme == "https" || uri.scheme == "http" || uri.scheme == "tel" || uri.scheme == "mailto") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
+                }
+                return true
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) Toast.makeText(this@MainActivity, "No se pudo cargar el portal. Revisa tu conexión e inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val trusted = try { Uri.parse(origin).scheme == "https" && Uri.parse(origin).host == portalHost } catch (_: Exception) { false }
+                val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                callback.invoke(origin, trusted && granted, false)
+                if (trusted && !granted) requestRuntimePermissions()
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileChooser?.onReceiveValue(null)
+                fileChooser = callback
+                val intent = try { params.createIntent() } catch (_: Exception) { Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" } }
+                return try {
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST)
+                    true
+                } catch (_: Exception) {
+                    fileChooser = null
+                    false
+                }
+            }
+        }
+        setContentView(webView)
+        requestRuntimePermissions()
+        if (savedInstanceState == null) webView.loadUrl(portalUrl) else webView.restoreState(savedInstanceState)
+        syncExistingSession()
+    }
+
+    private fun syncExistingSession() {
+        val session = SecureSessionStore.read(this) ?: return
+        val expires = session.optDouble("expires_at", 0.0)
+        if (expires > System.currentTimeMillis() / 1000.0 + 60) {
+            try {
+                val rider = RiderApi(this)
+                // Refresh is performed by the portal; this only preserves the native background session.
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun requestRuntimePermissions() {
+        val permissions = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (permissions.isNotEmpty()) ActivityCompat.requestPermissions(this, permissions.toTypedArray(), PERMISSION_REQUEST)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for WebView file chooser compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            val result = if (resultCode == RESULT_OK) {
+                data?.data?.let { arrayOf(it) } ?: WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            } else null
+            fileChooser?.onReceiveValue(result)
+            fileChooser = null
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.removeJavascriptInterface("AndroidRider")
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val PERMISSION_REQUEST = 44
+        private const val FILE_CHOOSER_REQUEST = 45
+    }
 }

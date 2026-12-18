@@ -93,6 +93,17 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if(!["bicycle","motorcycle","car"].includes(vehicleType)) throw new Error("Tipo de vehículo no válido.");
       return request("/rest/v1/rpc/update_my_speed_arrow_rider_profile",{method:"POST",body:JSON.stringify({p_legal_name:legalName,p_phone:phone,p_vehicle_type:vehicleType,p_registration_number:registrationNumber,p_make:make,p_model:model,p_model_year:modelYear?Number(modelYear):null})});
     },
+    async createRiderProfilePhotoUrl(path, userId) {
+      const cleanPath=String(path||"").replace(/^\/+/, "");
+      const owner=String(userId||"").trim();
+      if(!cleanPath) return null;
+      if(!owner || !cleanPath.startsWith(owner+"/") || cleanPath.includes("..")) throw new Error("La ruta de la fotografía no pertenece a esta cuenta.");
+      const encodedPath=cleanPath.split("/").map(encodeURIComponent).join("/");
+      const result=await request("/storage/v1/object/sign/speed-arrow-rider-photos/"+encodedPath,{method:"POST",body:JSON.stringify({expiresIn:3600})});
+      const signed=result?.signedURL||result?.signedUrl||result?.signed_url;
+      if(!signed) throw new Error("Supabase no devolvió la URL firmada de la fotografía.");
+      return /^https?:\/\//i.test(signed)?signed:(safe.url+(signed.startsWith("/")?signed:"/"+signed));
+    },
     async saveRiderPrivateDetails({bankName,accountHolder,clabe,profilePhoto=null}) {
       const bankStarted=!!(String(bankName||"").trim()||String(accountHolder||"").trim()||String(clabe||"").trim());
       const normalizedClabe=String(clabe||"").replace(/\D/g,"");

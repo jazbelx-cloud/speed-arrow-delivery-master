@@ -12,6 +12,31 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/android"
           gradle wrapper --gradle-version 8.13
+      - name: Install and verify Android SDK Platform 36
+        script: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Android sdkmanager was not found."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
+          for attempt in 1 2 3; do
+            echo "Installing Android SDK Platform 36 (attempt $attempt/3)"
+            rm -rf "$ANDROID_SDK_ROOT/platforms/android-36"
+            rm -rf "$ANDROID_SDK_ROOT/.temp" "$HOME/.android/cache"
+            if "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --install "platforms;android-36" &&
+               [ -s "$ANDROID_SDK_ROOT/platforms/android-36/android.jar" ]; then
+              echo "Android SDK Platform 36 installed and verified."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Could not install a valid Android SDK Platform 36 after 3 attempts."
+          exit 1
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"

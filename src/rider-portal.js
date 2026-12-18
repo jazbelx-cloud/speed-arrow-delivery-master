@@ -277,21 +277,27 @@ async function init(){
   persistRiderSession({accessToken:token,refreshToken:hashRefresh,expiresAt:hash.get("expires_at")||null});
   history.replaceState(null,"",location.pathname);
  }
- if(localStorage.getItem("speed_arrow_rider_refresh_token")){
-  try{await refreshRiderSession(true)}
-  catch(e){showSessionRecovery("No se pudo renovar la sesión en este momento. Puede ser un fallo temporal de red o del servicio. Las credenciales se conservaron.");return}
- }else if(accessToken){
-  adapter=createDeliverySupabaseAdapter({config:c,accessToken});
- }
+ const hasRefreshToken=!!localStorage.getItem("speed_arrow_rider_refresh_token");
+ if(accessToken)adapter=createDeliverySupabaseAdapter({config:c,accessToken});
+ // A transient refresh failure must not hide a still-valid access token or force
+ // the rider into a recovery screen. Try the restored access token first.
  if(accessToken){
+  if(hasRefreshToken){
+   try{await refreshRiderSession(true)}
+   catch(refreshError){console.warn("Renovación inicial SPEED ARROW; se probará el token conservado:",refreshError.message)}
+  }
   try{await loadProfile();scheduleSessionRefresh();return}
-  catch(e){
+  catch(loadError){
    try{
-    if(await refreshRiderSession(true)){await loadProfile();scheduleSessionRefresh();return}
+    if(hasRefreshToken&&await refreshRiderSession(true)){await loadProfile();scheduleSessionRefresh();return}
    }catch(refreshError){console.warn("Recuperación de sesión SPEED ARROW:",refreshError.message)}
-   showSessionRecovery("No se pudo cargar tu cuenta: "+e.message+". La sesión permanece guardada; reintenta cuando se restablezca la conexión.");
+   showSessionRecovery("No se pudo validar tu cuenta: "+loadError.message+". Tus credenciales se conservaron; comprueba la conexión e inténtalo de nuevo.");
    return;
   }
+ }
+ if(hasRefreshToken){
+  try{await refreshRiderSession(true);await loadProfile();scheduleSessionRefresh();return}
+  catch(e){showSessionRecovery("No se pudo renovar la sesión en este momento. Puede ser un fallo temporal de red o del servicio. Las credenciales se conservaron.");return}
  }
  adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
  showLogin();

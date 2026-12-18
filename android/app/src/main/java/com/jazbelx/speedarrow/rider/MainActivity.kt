@@ -31,6 +31,15 @@ class MainActivity : Activity() {
     }
     private fun isTrustedPortal(uri: Uri): Boolean =
         uri.scheme == "https" && uri.host == portalHost && (uri.path ?: "").startsWith("/assets/")
+    private fun isAuthCallback(uri: Uri?): Boolean =
+        uri?.scheme == "speedarrow" && uri.host == "auth" && uri.path == "/callback"
+    private fun openLocalPortalFromIntent(intent: Intent?): Boolean {
+        val callback = intent?.data
+        if (!isAuthCallback(callback)) return false
+        val fragment = callback?.encodedFragment.orEmpty()
+        webView.loadUrl(if (fragment.isNotBlank()) "$portalUrl#$fragment" else portalUrl)
+        return true
+    }
 
     inner class RiderBridge {
         @JavascriptInterface
@@ -224,7 +233,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(webView)
-        webView.loadUrl(portalUrl)
+        if (!openLocalPortalFromIntent(intent)) webView.loadUrl(portalUrl)
         syncExistingSession()
     }
 
@@ -303,10 +312,12 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!::webView.isInitialized) return
+        if (openLocalPortalFromIntent(intent)) return
         val offerId = intent.getStringExtra("offer_id")?.takeIf { it.isNotBlank() }
-        if (offerId != null && ::webView.isInitialized) {
+        if (offerId != null) {
             webView.loadUrl("$portalUrl?offer=" + Uri.encode(offerId))
-        } else if (::webView.isInitialized) {
+        } else {
             webView.reload()
         }
     }

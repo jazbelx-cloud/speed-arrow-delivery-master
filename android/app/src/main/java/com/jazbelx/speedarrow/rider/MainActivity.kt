@@ -29,8 +29,11 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
     }
+    private fun isTrustedPortalOrigin(uri: Uri): Boolean =
+        uri.scheme == "https" && uri.host == portalHost
+
     private fun isTrustedPortal(uri: Uri): Boolean =
-        uri.scheme == "https" && uri.host == portalHost && (uri.path ?: "").startsWith("/assets/")
+        isTrustedPortalOrigin(uri) && (uri.path ?: "").startsWith("/assets/")
     private fun isAuthCallback(uri: Uri?): Boolean =
         uri?.scheme == "speedarrow" && uri.host == "auth" && uri.path == "/callback"
     private fun openLocalPortalFromIntent(intent: Intent?): Boolean {
@@ -183,6 +186,7 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            geolocationEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
             if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }
@@ -218,7 +222,8 @@ class MainActivity : Activity() {
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                val trusted = try { isTrustedPortal(Uri.parse(origin)) } catch (_: Exception) { false }
+                // WebView reports only the origin here (no /assets/ path).
+                val trusted = try { isTrustedPortalOrigin(Uri.parse(origin)) } catch (_: Exception) { false }
                 val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 callback.invoke(origin, trusted && granted, false)

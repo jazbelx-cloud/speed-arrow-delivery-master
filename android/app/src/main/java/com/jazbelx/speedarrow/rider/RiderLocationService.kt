@@ -52,9 +52,9 @@ class RiderLocationService : Service(), LocationListener {
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10_000L, 10f, this)
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10_000L, 0f, this)
             }
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 25f, this)
+            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 0f, this)
             watchNetwork()
             worker.execute { flushQueue() }
         } catch (_: SecurityException) {

@@ -216,7 +216,8 @@ class MainActivity : Activity() {
             val granted = hasLocationPermission()
             if (::webView.isInitialized) webView.evaluateJavascript("window.__saNativeLocationReady && window.__saNativeLocationReady($granted)", null)
             if (!granted) return
-        }\n                if (requestCode == PUSH_PERMISSION_REQUEST && registerPushAfterPermission) {
+        }
+        if (requestCode == PUSH_PERMISSION_REQUEST && registerPushAfterPermission) {
             registerPushAfterPermission = false
             val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (granted) RiderBridge().registerPushToken()

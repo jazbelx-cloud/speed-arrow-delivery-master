@@ -7,6 +7,7 @@ class RiderApi(private val c:Context){
  companion object{
   const val BASE="https://vznwhugakgeqxruhjldn.supabase.co"
   private const val API_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"
+  private val sessionRefreshLock=Any()
  }
  private fun connection(path:String):HttpURLConnection=(URL(BASE+path).openConnection() as HttpURLConnection).apply{
   requestMethod="POST";connectTimeout=15000;readTimeout=20000
@@ -22,13 +23,19 @@ class RiderApi(private val c:Context){
   if(code !in 200..299)throw Exception(j.optString("error",j.optString("message","HTTP "+code)))
   return j
  }
- private fun refreshSession(old:JSONObject){
+ private fun refreshSession(old:JSONObject):JSONObject = refreshStoredSession(old.optString("refresh_token"))
+ fun refreshStoredSession(expectedRefreshToken:String):JSONObject = synchronized(sessionRefreshLock){
+  val current=SecureSessionStore.read(c)?:throw Exception("Inicia sesión nuevamente.")
+  val currentRefresh=current.optString("refresh_token")
+  if(currentRefresh.isBlank())throw Exception("La sesión no tiene un token de renovación.")
+  if(expectedRefreshToken.isNotBlank() && currentRefresh!=expectedRefreshToken)return@synchronized current
   val x=connection("/auth/v1/token?grant_type=refresh_token");x.doOutput=true
-  x.outputStream.use{it.write(JSONObject().put("refresh_token",old.getString("refresh_token")).toString().toByteArray())}
+  x.outputStream.use{it.write(JSONObject().put("refresh_token",currentRefresh).toString().toByteArray())}
   val code=x.responseCode;val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: "";x.disconnect()
   val updated=try{JSONObject(raw)}catch(e:Exception){JSONObject()}
-  if(code !in 200..299||updated.optString("access_token").isBlank())throw Exception("La sesión expiró. Inicia sesión nuevamente.")
+  if(code !in 200..299||updated.optString("access_token").isBlank()||updated.optString("refresh_token").isBlank())throw Exception("La sesión expiró. Inicia sesión nuevamente.")
   SecureSessionStore.save(c,updated)
+  updated
  }
  fun login(email:String,password:String):JSONObject{
   val x=connection("/auth/v1/token?grant_type=password");x.doOutput=true

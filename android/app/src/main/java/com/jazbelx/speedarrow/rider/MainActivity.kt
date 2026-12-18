@@ -65,16 +65,21 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun ensurePush() {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                val ok = if (task.isSuccessful && !task.result.isNullOrBlank()) {
-                    try {
-                        RiderApi(applicationContext).registerToken(task.result)
-                        true
-                    } catch (_: Exception) { false }
-                } else false
-                runOnUiThread {
-                    val value = if (ok) "true" else "false"
-                    webView.evaluateJavascript("window.__saNativePushReady && window.__saNativePushReady($value)", null)
-                }
+                val token = if (task.isSuccessful) task.result else null
+                Thread {
+                    val ok = if (!token.isNullOrBlank()) {
+                        try {
+                            RiderApi(applicationContext).registerToken(token)
+                            true
+                        } catch (_: Exception) { false }
+                    } else false
+                    runOnUiThread {
+                        val value = if (ok) "true" else "false"
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript("window.__saNativePushReady && window.__saNativePushReady($value)", null)
+                        }
+                    }
+                }.start()
             }
         }
     }

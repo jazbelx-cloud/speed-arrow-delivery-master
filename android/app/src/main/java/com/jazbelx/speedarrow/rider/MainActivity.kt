@@ -44,25 +44,26 @@ class MainActivity : Activity() {
         fun refreshSession(callbackId: String, expectedRefreshToken: String) {
             if (!callbackId.matches(Regex("^[A-Za-z0-9_]{1,80}$"))) return
             if (expectedRefreshToken.length !in 20..4096) return
-            val page = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return }
-            if (page.scheme != "https" || page.host != portalHost) return
-            Thread {
-                val payload = try {
-                    RiderApi(applicationContext).refreshStoredSession(expectedRefreshToken).toString()
-                } catch (error: Exception) {
-                    JSONObject().put("error", error.message ?: "No se pudo renovar la sesión.").toString()
-                }
-                runOnUiThread {
-                    val current = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return@runOnUiThread }
-                    if (current.scheme != "https" || current.host != portalHost || !::webView.isInitialized) return@runOnUiThread
-                    webView.evaluateJavascript(
-                        "window.__saNativeSessionRefreshResult && window.__saNativeSessionRefreshResult(${JSONObject.quote(callbackId)}, ${JSONObject.quote(payload)})",
-                        null
-                    )
-                }
-            }.start()
+            runOnUiThread {
+                val page = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return@runOnUiThread }
+                if (page.scheme != "https" || page.host != portalHost) return@runOnUiThread
+                Thread {
+                    val payload = try {
+                        RiderApi(applicationContext).refreshStoredSession(expectedRefreshToken).toString()
+                    } catch (error: Exception) {
+                        JSONObject().put("error", error.message ?: "No se pudo renovar la sesión.").toString()
+                    }
+                    runOnUiThread {
+                        val current = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return@runOnUiThread }
+                        if (current.scheme != "https" || current.host != portalHost || !::webView.isInitialized) return@runOnUiThread
+                        webView.evaluateJavascript(
+                            "window.__saNativeSessionRefreshResult && window.__saNativeSessionRefreshResult(${JSONObject.quote(callbackId)}, ${JSONObject.quote(payload)})",
+                            null
+                        )
+                    }
+                }.start()
+            }
         }
-
 
         // Called only after the portal confirms the availability change with Supabase.
         @JavascriptInterface

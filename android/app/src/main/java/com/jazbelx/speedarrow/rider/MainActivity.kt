@@ -25,13 +25,6 @@ class MainActivity : Activity() {
 
     inner class RiderBridge {
         @JavascriptInterface
-        fun getStoredSession(): String {
-            val current = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return "" }
-            if (current.scheme != "https" || current.host != portalHost) return ""
-            return try { SecureSessionStore.read(applicationContext)?.toString() ?: "" } catch (_: Exception) { "" }
-        }
-
-        @JavascriptInterface
         fun syncSession(accessToken: String, refreshToken: String, expiresAt: Double) {
             if (accessToken.length < 30) return
             val session = JSONObject()
@@ -141,6 +134,14 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         webView.addJavascriptInterface(RiderBridge(), "AndroidRider")
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                val page = try { Uri.parse(url) } catch (_: Exception) { return }
+                if (page.scheme != "https" || page.host != portalHost) return
+                val payload = try { SecureSessionStore.read(applicationContext)?.toString() ?: "" } catch (_: Exception) { "" }
+                view.evaluateJavascript("window.__saRestoreNativeSession && window.__saRestoreNativeSession(${JSONObject.quote(payload)})", null)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (uri.scheme == "https" && uri.host == portalHost) return false

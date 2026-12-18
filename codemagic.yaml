@@ -13,9 +13,21 @@ workflows:
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Package and verify offline rider portal
+        script: |
+          cd "$CM_BUILD_DIR/android"
+          ./gradlew --no-daemon packageRiderPortal
+          test -s app/src/main/assets/rider.html
+          test -s app/src/main/assets/src/rider-portal.js
+          test -s app/src/main/assets/src/supabase-client.js
+          test -s app/src/main/assets/src/push-client.js
+          test -s app/src/main/assets/src/live-map.js
+          test -s app/src/main/assets/src/styles.css
+          test -s app/src/main/assets/icon.svg
+          test -s app/src/main/assets/assets/speed-arrow-logo.svg
       - name: Build debug APK
         script: |
           cd "$CM_BUILD_DIR/android"
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon clean assembleDebug
     artifacts:
       - android/app/build/outputs/**/*.apk

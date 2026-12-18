@@ -79,8 +79,9 @@ Deno.serve(async(req:Request)=>{
     pickup_payment:snapshot.pickup_payment||{required:null,amount_due_cents:null,status:"not_provided",instructions:"Confirma con operaciones antes de entregar dinero al comercio."}};
   };
   let routeMetrics:Record<string,unknown>={};
-  if(activeIds.length){
-   const {data:metrics,error:metricError}=await admin.from("delivery_order_route_metrics").select("order_id,provider,profile,distance_meters,duration_seconds,origin,destination,route_evidence,calculated_at").in("order_id",activeIds);
+  const routeOrderIds=[...new Set([...ids,...activeIds])];
+  if(routeOrderIds.length){
+   const {data:metrics,error:metricError}=await admin.from("delivery_order_route_metrics").select("order_id,provider,profile,distance_meters,duration_seconds,origin,destination,route_evidence,calculated_at").in("order_id",routeOrderIds);
    if(metricError)return json({error:metricError.message},500);
    routeMetrics=Object.fromEntries((metrics||[]).map(m=>[m.order_id,m]));
   }
@@ -105,7 +106,7 @@ Deno.serve(async(req:Request)=>{
   const sum=(rows:any[])=>rows.reduce((n,a)=>n+Number(a.total_pay_cents||0),0);
   const paidAccruals=accruals.filter(a=>settledAccrualIds.has(a.id));
   const finance={history,completed:history.filter(o=>o.status==="delivered"),total_cents:sum(accruals),pending_review_cents:sum(accruals.filter(a=>a.status==="pending_review")),approved_unpaid_cents:sum(accruals.filter(a=>a.status==="approved"&&!settledAccrualIds.has(a.id))),approved_cents:sum(accruals.filter(a=>a.status==="approved")),paid_cents:sum(paidAccruals),currency:"MXN"};
-  return json({rider:{id:rider.id,name:rider.legal_name,availability_status:rider.availability_status},offers:(offers||[]).filter(o=>orders[o.order_id]).map(o=>({offer_id:o.id,order_id:o.order_id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,candidate_snapshot:o.candidate_snapshot,order:enrichOrder(orders[o.order_id])})),active_orders:(activeRows||[]).map(o=>{const loc=pickupLocations[o.pickup_location_id];return {...enrichOrder(o),pickup_name:enrichOrder(o).merchant_name,pickup_address:{...(o.pickup_address||{}),formatted:o.pickup_address?.formatted||loc?.address?.formatted||null,latitude:loc?.latitude??o.pickup_address?.latitude??null,longitude:loc?.longitude??o.pickup_address?.longitude??null},route_metric:routeMetrics[o.id]||null,expected_compensation:compensationPreviews[o.id]||null};}),finance},200);
+  return json({rider:{id:rider.id,name:rider.legal_name,availability_status:rider.availability_status},offers:(offers||[]).filter(o=>orders[o.order_id]).map(o=>({offer_id:o.id,order_id:o.order_id,rider_id:o.rider_id,vehicle_id:o.vehicle_id,status:o.offer_status,offered_at:o.offered_at,expires_at:o.expires_at,candidate_snapshot:o.candidate_snapshot,order:{...enrichOrder(orders[o.order_id]),route_metric:routeMetrics[o.order_id]||null,expected_compensation:o.candidate_snapshot?.expected_compensation||orders[o.order_id]?.source_order_snapshot?.expected_compensation||null}})),active_orders:(activeRows||[]).map(o=>{const loc=pickupLocations[o.pickup_location_id];return {...enrichOrder(o),pickup_name:enrichOrder(o).merchant_name,pickup_address:{...(o.pickup_address||{}),formatted:o.pickup_address?.formatted||loc?.address?.formatted||null,latitude:loc?.latitude??o.pickup_address?.latitude??null,longitude:loc?.longitude??o.pickup_address?.longitude??null},route_metric:routeMetrics[o.id]||null,expected_compensation:compensationPreviews[o.id]||null};}),finance},200);
  }
  if(body.action==="accept"||body.action==="reject"){
   if(!body.offerId||!/^[0-9a-f-]{36}$/i.test(body.offerId))return json({error:"offerId inválido"},400);

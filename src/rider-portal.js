@@ -24,6 +24,22 @@ function persistRiderSession(session){
 function syncNativeRiderSession(){
  try{if(window.AndroidRider&&accessToken)window.AndroidRider.syncSession(accessToken,localStorage.getItem("speed_arrow_rider_refresh_token")||"",Number(localStorage.getItem("speed_arrow_rider_expires_at")||0));}catch(e){console.warn("SPEED ARROW Android session:",e)}
 }
+function restoreNativeRiderSession(){
+ if(accessToken||!window.AndroidRider||typeof window.AndroidRider.getStoredSession!=="function")return;
+ try{
+  const raw=window.AndroidRider.getStoredSession();
+  if(!raw)return;
+  const session=JSON.parse(raw);
+  const restoredAccess=String(session?.access_token||"");
+  if(restoredAccess.length<30)return;
+  accessToken=restoredAccess;
+  sessionStorage.setItem("speed_arrow_rider_token",restoredAccess);
+  if(session.refresh_token)localStorage.setItem("speed_arrow_rider_refresh_token",String(session.refresh_token));
+  if(session.expires_at)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expires_at));
+  adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
+ }catch(error){console.warn("No se pudo restaurar la sesión nativa SPEED ARROW:",error)}
+}
+restoreNativeRiderSession();
 syncNativeRiderSession();
 function clearRiderSession(){
  accessToken="";

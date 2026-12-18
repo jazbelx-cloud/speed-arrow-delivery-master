@@ -289,5 +289,20 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       if (!["accept", "reject"].includes(response)) throw new Error("La respuesta debe ser accept o reject.");
       return request("/functions/v1/delivery-assignment-offer", { method: "POST", body: JSON.stringify({ action: response, offerId, reason: String(reason).slice(0, 500) }) });
     },
+    async createRiderSupportTicket({category,subject,description,deliveryOrderId=null}) {
+      return request("/rest/v1/rpc/rider_create_support_ticket",{method:"POST",body:JSON.stringify({p_category:category,p_subject:subject,p_description:description,p_delivery_order_id:deliveryOrderId})});
+    },
+    async listRiderSupportTickets() {
+      return request("/rest/v1/rpc/rider_list_support_tickets",{method:"POST",body:"{}"});
+    },
+    async addRiderSupportMessage(ticketId,message) {
+      return request("/rest/v1/rpc/rider_add_support_message",{method:"POST",body:JSON.stringify({p_ticket_id:ticketId,p_message:message})});
+    },
+    async adminListRiderSupportTickets(status="all") {
+      return request("/rest/v1/rpc/admin_list_rider_support_tickets",{method:"POST",body:JSON.stringify({p_status:status})});
+    },
+    async adminUpdateRiderSupportTicket({ticketId,status,priority=null,message=null}) {
+      return request("/rest/v1/rpc/admin_update_rider_support_ticket",{method:"POST",body:JSON.stringify({p_ticket_id:ticketId,p_status:status,p_priority:priority,p_message:message})});
+    },
   };
 }

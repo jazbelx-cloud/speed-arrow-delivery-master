@@ -10,7 +10,7 @@ window.addEventListener("appinstalled",()=>{deferredInstallPrompt=null;const but
 let accessToken=sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=null,profile=null,profileVehicle=null,referralDashboard=null,financeData=null,currentTab="home",pendingOffers=[],activeDeliveries=[],busy=false,gpsWatchId=null,lastLocationSentAt=0,currentPosition=null,toastTimer=null,offerPollTimer=null,offersLoading=false,seenOfferIds=readSeenOfferIds(),offersInitialized=false,audioContext=null,sessionRefreshTimer=null,requestedOfferId=new URLSearchParams(location.search).get("offer")||"",requestedOrderId=new URLSearchParams(location.search).get("order")||"";
 function readSeenOfferIds(){try{return new Set(JSON.parse(localStorage.getItem("speed_arrow_seen_offers")||"[]").filter(x=>typeof x==="string"))}catch{return new Set()}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function config(){try{const saved=JSON.parse(localStorage.getItem(STORE_KEY)||"{}").meta?.supabasePublicConfig||{};return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY,...saved}}catch{return {}}}
+function config(){return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY}}
 function persistRiderSession(session){
  accessToken=String(session?.accessToken||"");
  if(!accessToken)throw new Error("Supabase no devolvió un token de acceso.");

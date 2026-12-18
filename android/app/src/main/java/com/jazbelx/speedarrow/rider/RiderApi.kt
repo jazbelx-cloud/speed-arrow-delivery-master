@@ -26,26 +26,34 @@ class RiderApi(private val c:Context){
  private fun refreshSession(old:JSONObject):JSONObject = refreshStoredSession(old.optString("refresh_token"))
  fun refreshStoredSession(expectedRefreshToken:String):JSONObject = synchronized(sessionRefreshLock){
   if(expectedRefreshToken.isBlank())throw Exception("No hay un token de renovación disponible.")
-  // The WebView may already have a refresh token from an earlier portal/PWA
-  // session while the encrypted native store is still empty (legacy installs).
-  // In that case, migrate by refreshing with the supplied token and persist the
-  // rotated session in Android Keystore-backed storage.
   val current=SecureSessionStore.read(c)
   val currentRefresh=current?.optString("refresh_token").orEmpty()
-  if(currentRefresh.isNotBlank() && currentRefresh!=expectedRefreshToken){
-   // Another refresh may have rotated the token while this request was queued.
-   return@synchronized current
+  // A WebView token and the encrypted native token can briefly differ while
+  // a previous rotation is being persisted. Try the caller's token first,
+  // then the stored token as a recovery candidate; never return a possibly
+  // stale session just because the two stores disagree.
+  val candidates=linkedSetOf(expectedRefreshToken).apply {
+   if(currentRefresh.isNotBlank()) add(currentRefresh)
   }
-  val x=connection("/auth/v1/token?grant_type=refresh_token");x.doOutput=true
-  x.outputStream.use{it.write(JSONObject().put("refresh_token",expectedRefreshToken).toString().toByteArray())}
-  val code=x.responseCode;val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: "";x.disconnect()
-  val updated=try{JSONObject(raw)}catch(e:Exception){JSONObject()}
-  if(code !in 200..299||updated.optString("access_token").isBlank()||updated.optString("refresh_token").isBlank()){
-   val detail=updated.optString("msg",updated.optString("message",updated.optString("error_description","HTTP "+code)))
-   throw Exception("No se pudo renovar la sesión: "+detail)
+  var lastFailure="No se pudo renovar la sesión."
+  for(refreshToken in candidates){
+   try{
+    val x=connection("/auth/v1/token?grant_type=refresh_token");x.doOutput=true
+    x.outputStream.use{it.write(JSONObject().put("refresh_token",refreshToken).toString().toByteArray())}
+    val code=x.responseCode
+    val raw=(if(code in 200..299)x.inputStream else x.errorStream)?.bufferedReader()?.use{it.readText()}?: ""
+    x.disconnect()
+    val updated=try{JSONObject(raw)}catch(e:Exception){JSONObject()}
+    if(code in 200..299&&updated.optString("access_token").isNotBlank()&&updated.optString("refresh_token").isNotBlank()){
+     SecureSessionStore.save(c,updated)
+     return@synchronized updated
+    }
+    lastFailure=updated.optString("msg",updated.optString("message",updated.optString("error_description","HTTP "+code)))
+   }catch(error:Exception){
+    lastFailure=error.message?:lastFailure
+   }
   }
-  SecureSessionStore.save(c,updated)
-  updated
+  throw Exception("No se pudo renovar la sesión: "+lastFailure)
  }
  fun login(email:String,password:String):JSONObject{
   val x=connection("/auth/v1/token?grant_type=password");x.doOutput=true

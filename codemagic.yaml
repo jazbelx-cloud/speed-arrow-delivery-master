@@ -4,6 +4,8 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
+      groups:
+        - rider_build_secrets
       java: 17
     scripts:
       - name: Generate Gradle wrapper
@@ -13,6 +15,13 @@ workflows:
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Validate Android build configuration
+        script: |
+          if [ -z "${SPEED_ARROW_MAPBOX_TOKEN:-}" ]; then
+            echo "Missing SPEED_ARROW_MAPBOX_TOKEN in Codemagic group rider_build_secrets."
+            exit 1
+          fi
+          case "$SPEED_ARROW_MAPBOX_TOKEN" in pk.*) ;; *) echo "SPEED_ARROW_MAPBOX_TOKEN must be a Mapbox public pk token."; exit 1 ;; esac
       - name: Package and verify offline rider portal
         script: |
           cd "$CM_BUILD_DIR/android"

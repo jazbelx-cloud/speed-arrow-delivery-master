@@ -5,18 +5,17 @@ const geocodeCache = new Map();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function getToken() {
   if (!mapTokenPromise) {
-    mapTokenPromise = fetch('/api/map-config', { method: 'GET', cache: 'no-store', credentials: 'same-origin' })
-      .then(async response => {
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok || typeof body?.mapboxToken !== 'string' || !body.mapboxToken.startsWith('pk.')) {
-          throw new Error(body?.error || 'No se pudo obtener la configuración central de mapas.');
-        }
-        return body.mapboxToken;
-      })
-      .catch(error => { mapTokenPromise = null; throw error; });
-  }
-  return mapTokenPromise;
-}
+    mapTokenPromise = (async () => {
+      if (window.AndroidRider?.getMapToken) {
+        const token = window.AndroidRider.getMapToken();
+        if (typeof token !== 'string' || !token.startsWith('pk.')) throw new Error('Falta SPEED_ARROW_MAPBOX_TOKEN en la configuración de compilación Android.');
+        return token;
+      }
+      const response = await fetch('/api/map-config', { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || typeof body?.mapboxToken !== 'string' || !body.mapboxToken.startsWith('pk.')) throw new Error(body?.error || 'No se pudo obtener la configuración central de mapas.');
+      return body.mapboxToken;
+    })()
 async function loadMapbox() {
   const token = await getToken();
   if (window.mapboxgl) { window.mapboxgl.accessToken = token; return window.mapboxgl; }

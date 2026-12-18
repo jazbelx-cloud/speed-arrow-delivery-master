@@ -88,13 +88,27 @@ function clearRiderSession(){
  if(sessionRefreshTimer!==null){clearInterval(sessionRefreshTimer);sessionRefreshTimer=null;}
  try{if(window.AndroidRider)window.AndroidRider.clearSession();}catch(e){}
 }
+function storedAccessTokenExpiresAt(){
+ const saved=Number(localStorage.getItem("speed_arrow_rider_expires_at")||0);
+ if(Number.isFinite(saved)&&saved>0)return saved;
+ try{
+  const payload=accessToken.split(".")[1];
+  if(!payload)return 0;
+  const normalized=payload.replace(/-/g,"+").replace(/_/g,"/");
+  const claims=JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length/4)*4,"=")));
+  return Number(claims.exp)||0;
+ }catch{return 0}
+}
 async function refreshRiderSession(force=false){
  if(sessionRefreshPromise)return sessionRefreshPromise;
  sessionRefreshPromise=(async()=>{
   const refreshToken=localStorage.getItem("speed_arrow_rider_refresh_token");
-  const expiresAt=Number(localStorage.getItem("speed_arrow_rider_expires_at")||0);
+  const expiresAt=storedAccessTokenExpiresAt();
   if(!refreshToken)return false;
-  if(!force&&expiresAt&&expiresAt>Date.now()/1000+120)return false;
+  // Missing expiry metadata is not proof that a session is expired. Validate
+  // the current access token first instead of blocking every cold start on a
+  // native refresh request that may take 25 seconds on a weak connection.
+  if(!force&&(!expiresAt||expiresAt>Date.now()/1000+120))return false;
   const session=window.AndroidRider
    ?await requestNativeSessionRefresh(refreshToken)
    :await createDeliverySupabaseAdapter({config:config(),accessToken:accessToken||"temporary-session-refresh-token-placeholder-000000000000000000"}).refreshSession(refreshToken);

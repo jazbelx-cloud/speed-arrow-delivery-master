@@ -10,7 +10,7 @@ import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-
 import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-5";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,remoteSupportSnapshot=null,selectedSupportFilter="all",selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -31,10 +31,10 @@ function updateAdminAccessButton(){
 }
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",support:"Centro de soporte",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
- const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});
+ const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,support:supportView,riderInbox:riderInbox,sync:syncView,settings:settings};
+ app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});if(currentView==="support"&&sessionAccessToken&&adminSessionUser&&!remoteSupportSnapshot)refreshAdminSupport({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -82,6 +82,28 @@ async function refreshAdminSettlements(options={}){
   if(currentView==="settlements")render();
   if(!options.silent)toast("No se pudo consultar el corte: "+(error.message||error));
  }
+}
+async function refreshAdminSupport(options={}) {
+ try {
+  if(!sessionAccessToken||!adminSessionUser)throw new Error("Inicia sesión como administrador para consultar incidencias.");
+  const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});
+  await adapter.verifySession();
+  remoteSupportSnapshot=await adapter.adminListRiderSupportTickets(selectedSupportFilter);
+  remoteSupportSnapshot.fetchedAt=new Date().toISOString();
+  if(currentView==="support")render();
+  if(!options.silent)toast("Bandeja de soporte actualizada.");
+ } catch(error) {
+  remoteSupportSnapshot={success:false,tickets:[],error:String(error.message||error)};
+  if(currentView==="support")render();
+  if(!options.silent)toast("No se pudo consultar soporte: "+(error.message||error));
+ }
+}
+function supportView(){
+ if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Centro de soporte</h3><p class="muted">Inicia sesión como administrador o personal de soporte.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
+ const snap=remoteSupportSnapshot||{},tickets=snap.tickets||[];
+ const counts={open:tickets.filter(t=>t.status==="open").length,in_progress:tickets.filter(t=>t.status==="in_progress").length,waiting_rider:tickets.filter(t=>t.status==="waiting_rider").length};
+ const cards=tickets.map(t=>'<article class="panel"><div class="record-head"><div><h3>#'+esc(t.ticket_number)+' · '+esc(t.subject)+'</h3><p class="muted">'+esc(t.rider_name||"Repartidor")+' · '+esc(t.rider_phone||"Sin teléfono")+' · '+esc(t.category)+' · '+new Date(t.created_at).toLocaleString("es-MX")+'</p></div>'+pill(({open:"Abierto",in_progress:"En atención",waiting_rider:"Espera repartidor",resolved:"Resuelto",closed:"Cerrado"})[t.status]||t.status,t.status==="resolved"||t.status==="closed"?"green":"amber")+'</div>'+(t.order_code?'<p><b>Entrega vinculada:</b> '+esc(t.order_code)+'</p>':"")+'<p>'+esc(t.description)+'</p><div class="activity-list">'+(t.messages||[]).map(m=>'<div class="activity-item"><b>'+(m.sender_role==="support"?"Operaciones":"Repartidor")+'</b><p>'+esc(m.message)+'</p><small>'+new Date(m.created_at).toLocaleString("es-MX")+'</small></div>').join("")+'</div><form class="admin-support-update" data-ticket="'+esc(t.id)+'"><div class="form-grid"><label>Estado<select name="status" class="field"><option value="open" '+(t.status==="open"?"selected":"")+'>Abierto</option><option value="in_progress" '+(t.status==="in_progress"?"selected":"")+'>En atención</option><option value="waiting_rider" '+(t.status==="waiting_rider"?"selected":"")+'>Esperando repartidor</option><option value="resolved" '+(t.status==="resolved"?"selected":"")+'>Resuelto</option><option value="closed" '+(t.status==="closed"?"selected":"")+'>Cerrado</option></select></label><label>Prioridad<select name="priority" class="field"><option value="low" '+(t.priority==="low"?"selected":"")+'>Baja</option><option value="normal" '+(t.priority==="normal"?"selected":"")+'>Normal</option><option value="high" '+(t.priority==="high"?"selected":"")+'>Alta</option><option value="urgent" '+(t.priority==="urgent"?"selected":"")+'>Urgente</option></select></label></div><label>Respuesta al repartidor<textarea class="field" name="message" maxlength="5000" placeholder="Escribe una respuesta o deja vacío para solo actualizar estado…"></textarea></label><button class="btn" type="submit">Guardar seguimiento</button></form></article>').join("");
+ return '<div class="panel"><div class="record-head"><div><h3>Incidencias de repartidores</h3><p class="muted">Gestiona reportes, prioridad, estado y comunicación con el repartidor.</p></div><button class="btn secondary small" data-action="admin-support-refresh">Actualizar</button></div>'+(snap.error?'<div class="notice warning">'+esc(snap.error)+'</div>':"")+'<div class="stats"><div class="stat"><small>Abiertos</small><strong>'+counts.open+'</strong></div><div class="stat"><small>En atención</small><strong>'+counts.in_progress+'</strong></div><div class="stat"><small>Esperando respuesta</small><strong>'+counts.waiting_rider+'</strong></div><div class="stat"><small>Total consultado</small><strong>'+tickets.length+'</strong></div></div><label>Filtrar reportes<select id="supportStatusFilter" class="field"><option value="all" '+(selectedSupportFilter==="all"?"selected":"")+'>Todos</option><option value="open" '+(selectedSupportFilter==="open"?"selected":"")+'>Abiertos</option><option value="in_progress" '+(selectedSupportFilter==="in_progress"?"selected":"")+'>En atención</option><option value="waiting_rider" '+(selectedSupportFilter==="waiting_rider"?"selected":"")+'>Esperando repartidor</option><option value="resolved" '+(selectedSupportFilter==="resolved"?"selected":"")+'>Resueltos</option><option value="closed" '+(selectedSupportFilter==="closed"?"selected":"")+'>Cerrados</option></select></label></div>'+(cards||'<div class="panel"><div class="empty">No hay reportes en este filtro.</div></div>');
 }
 function settlementsView(){
  if(!sessionAccessToken||!adminSessionUser)return '<div class="panel"><h3>Liquidaciones</h3><p class="muted">Inicia sesión como administrador para consultar el corte.</p><button class="btn" data-action="admin-login">Iniciar sesión administrativa</button></div>';
@@ -648,7 +670,7 @@ function handleAction(a){
  case "admin-refresh":refreshAdminRiders();break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
- case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;
+ case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;\n case "admin-support-refresh":remoteSupportSnapshot=null;refreshAdminSupport();break;
  case "review-delivery-accrual":reviewDeliveryAccrual(id,a.dataset.decision);break;
  case "pay-delivery-accrual":payDeliveryAccrual(id,a.dataset.rider);break;
  case "referral-filter":referralFilter=a.dataset.filter||"all";render();break;
@@ -677,6 +699,8 @@ function handleAction(a){
 document.querySelector("#nav").addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b){currentView=b.dataset.view;render()}});
 document.querySelector("#menuBtn").addEventListener("click",()=>document.querySelector("#sidebar").classList.toggle("open"));
 app.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(b)handleAction(b)});
+app.addEventListener("change",e=>{if(e.target.id==="supportStatusFilter"){selectedSupportFilter=e.target.value;remoteSupportSnapshot=null;refreshAdminSupport({silent:true});}});
+app.addEventListener("submit",async e=>{const form=e.target.closest(".admin-support-update");if(!form)return;e.preventDefault();const data=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');try{button.disabled=true;button.textContent="GUARDANDO…";const adapter=createDeliverySupabaseAdapter({config:db().meta?.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();await adapter.adminUpdateRiderSupportTicket({ticketId:form.dataset.ticket,status:data.status,priority:data.priority,message:String(data.message||"").trim()||null});remoteSupportSnapshot=null;await refreshAdminSupport({silent:true});toast("Seguimiento del reporte guardado.");}catch(error){toast("No se pudo actualizar el reporte: "+(error.message||error));button.disabled=false;button.textContent="Guardar seguimiento";}});
 app.addEventListener("input",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders()});
 app.addEventListener("change",e=>{if(e.target.id==="orderSearch"||e.target.id==="orderFilter")filterOrders();if(e.target.id==="riderProfile"){selectedRiderId=e.target.value;render()}if(e.target.id==="riderApplicationFilter"){riderApplicationFilter=e.target.value;refreshAdminRiders()}});
 function filterOrders(){const q=(document.querySelector("#orderSearch")?.value||"").toLowerCase(),f=document.querySelector("#orderFilter")?.value||"";const rows=db().orders.filter(o=>{const m=db().merchants.find(x=>x.id===o.merchantId)?.name||"";return(!f||o.status===f)&&[o.id,o.customer,m,o.destination].some(x=>String(x).toLowerCase().includes(q))});const list=document.querySelector("#orderList");if(list)list.innerHTML=orderCards(rows)}

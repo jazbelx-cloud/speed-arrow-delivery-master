@@ -283,8 +283,11 @@ async function init(){
  // the rider into a recovery screen. Try the restored access token first.
  if(accessToken){
   if(hasRefreshToken){
-   try{await refreshRiderSession(true)}
-   catch(refreshError){console.warn("Renovación inicial SPEED ARROW; se probará el token conservado:",refreshError.message)}
+   // Do not rotate a still-valid session on every cold start. Refresh only
+   // when it is near expiry; if the API returns 401, the recovery path below
+   // performs a forced refresh once.
+   try{await refreshRiderSession(false)}
+   catch(refreshError){console.warn("Renovación preventiva SPEED ARROW; se probará el token conservado:",refreshError.message)}
   }
   try{await loadProfile();scheduleSessionRefresh();return}
   catch(loadError){

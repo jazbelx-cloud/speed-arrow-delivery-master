@@ -28,14 +28,18 @@ Deno.serve(async (req) => {
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return json({ error: 'INVALID_JSON' }, 400) }
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data: membership, error: membershipError } = await admin.from('delivery_memberships')
-    .select('active').eq('user_id', authData.user.id).maybeSingle()
-  if (membershipError) return json({ error: 'MEMBERSHIP_LOOKUP_FAILED' }, 500)
-  if (!membership?.active) return json({ error: 'MEMBERSHIP_INACTIVE' }, 403)
+  // The production schema uses organization_memberships (not the removed
+  // delivery_memberships table). Bind the active rider membership to the
+  // rider's own organization before allowing this device to register.
   const { data: rider, error: riderError } = await admin.from('riders')
-    .select('id,onboarding_status').eq('user_id', authData.user.id).maybeSingle()
+    .select('id,organization_id,onboarding_status').eq('user_id', authData.user.id).maybeSingle()
   if (riderError) return json({ error: 'RIDER_LOOKUP_FAILED' }, 500)
   if (!rider || rider.onboarding_status !== 'approved') return json({ error: 'RIDER_NOT_APPROVED' }, 403)
+  const { data: membership, error: membershipError } = await admin.from('organization_memberships')
+    .select('id').eq('organization_id', rider.organization_id)
+    .eq('user_id', authData.user.id).eq('role', 'rider').eq('status', 'active').maybeSingle()
+  if (membershipError) return json({ error: 'MEMBERSHIP_LOOKUP_FAILED' }, 500)
+  if (!membership) return json({ error: 'MEMBERSHIP_INACTIVE' }, 403)
 
   if (body.action === 'save') {
     const token = typeof body.token === 'string' ? body.token.trim() : ''

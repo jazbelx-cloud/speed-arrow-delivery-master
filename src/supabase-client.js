@@ -143,6 +143,12 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     async adminListRiderReferrals() {
       return request("/rest/v1/rpc/admin_list_rider_referrals", { method:"POST", body:"{}" });
     },
+    async adminListRiderSupportTickets(status="all") {
+      return request("/rest/v1/rpc/admin_list_rider_support_tickets",{method:"POST",body:JSON.stringify({p_status:status})});
+    },
+    async adminUpdateRiderSupportTicket({ticketId,status,priority=null,message=null}) {
+      return request("/rest/v1/rpc/admin_update_rider_support_ticket",{method:"POST",body:JSON.stringify({p_ticket_id:ticketId,p_status:status,p_priority:priority,p_message:message})});
+    },
     async adminRiderSettlementPreview() {
       return request("/rest/v1/rpc/admin_rider_settlement_preview", { method:"POST", body:"{}" });
     },

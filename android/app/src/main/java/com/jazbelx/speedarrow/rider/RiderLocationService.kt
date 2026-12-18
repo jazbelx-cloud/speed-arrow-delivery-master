@@ -82,7 +82,7 @@ class RiderLocationService : Service(), LocationListener {
             val batch = queue.peekBatch()
             if (batch.isEmpty()) return
             for (sample in batch) {
-                val queuedAt = sample.optLong("queued_at", -1L)
+                val queuedAt = sample.optLong("queued_at", 0L)
                 // Do not replay an old offline fix as if it were the rider's live position.
                 // The API timestamps accepted samples on receipt, so stale points must be
                 // discarded locally before they can appear fresh in the operations map.

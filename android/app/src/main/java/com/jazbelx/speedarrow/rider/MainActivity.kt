@@ -183,6 +183,17 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val offerId = intent.getStringExtra("offer_id")?.takeIf { it.isNotBlank() }
+        if (offerId != null && ::webView.isInitialized) {
+            webView.loadUrl("$portalUrl?offer=" + Uri.encode(offerId))
+        } else if (::webView.isInitialized) {
+            webView.reload()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         webView.saveState(outState)
         super.onSaveInstanceState(outState)

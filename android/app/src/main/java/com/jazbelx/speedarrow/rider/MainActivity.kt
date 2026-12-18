@@ -139,16 +139,26 @@ class MainActivity : Activity() {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 val token = if (task.isSuccessful) task.result else null
                 Thread {
+                    var failure = if (token.isNullOrBlank()) {
+                        task.exception?.message ?: "Firebase no devolvió un token FCM."
+                    } else null
                     val ok = if (!token.isNullOrBlank()) {
                         try {
                             RiderApi(applicationContext).registerToken(token)
                             true
-                        } catch (_: Exception) { false }
+                        } catch (error: Exception) {
+                            failure = error.message ?: "No se pudo guardar el token FCM en el servidor."
+                            false
+                        }
                     } else false
                     runOnUiThread {
-                        val value = if (ok) "true" else "false"
                         if (::webView.isInitialized) {
-                            webView.evaluateJavascript("window.__saNativePushReady && window.__saNativePushReady($value)", null)
+                            val callback = if (ok) {
+                                "window.__saNativePushReady && window.__saNativePushReady(true)"
+                            } else {
+                                "window.__saNativePushReady && window.__saNativePushReady(false, ${JSONObject.quote(failure ?: "Error desconocido al registrar FCM.")})"
+                            }
+                            webView.evaluateJavascript(callback, null)
                         }
                     }
                 }.start()

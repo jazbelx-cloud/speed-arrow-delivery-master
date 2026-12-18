@@ -83,6 +83,14 @@ class RiderLocationService : Service(), LocationListener {
             if (batch.isEmpty()) return
             for (sample in batch) {
                 val queuedAt = sample.optLong("queued_at", -1L)
+                // Do not replay an old offline fix as if it were the rider's live position.
+                // The API timestamps accepted samples on receipt, so stale points must be
+                // discarded locally before they can appear fresh in the operations map.
+                val now = System.currentTimeMillis()
+                if (queuedAt <= 0L || queuedAt > now || now - queuedAt > MAX_LOCATION_AGE_MS) {
+                    if (!queue.removeFirst(queuedAt)) return
+                    continue
+                }
                 try {
                     RiderApi(applicationContext).location(
                         sample.getDouble("latitude"),
@@ -137,5 +145,9 @@ class RiderLocationService : Service(), LocationListener {
         } catch (_: Exception) {}
         worker.shutdown()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val MAX_LOCATION_AGE_MS = 120_000L
     }
 }

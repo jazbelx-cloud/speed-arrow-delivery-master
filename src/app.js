@@ -34,7 +34,7 @@ function render(){
  const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",support:"Centro de soporte",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,support:supportView,riderInbox:riderInbox,sync:syncView,settings:settings};
- app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});if(currentView==="support"&&sessionAccessToken&&adminSessionUser&&!remoteSupportSnapshot)refreshAdminSupport({silent:true});
+ app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="dispatch"&&sessionAccessToken&&adminSessionUser&&!remoteOpsSnapshot)refreshAdminRiders({silent:true});if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});if(currentView==="support"&&sessionAccessToken&&adminSessionUser&&!remoteSupportSnapshot)refreshAdminSupport({silent:true});
 }
 
 async function refreshAdminIntegrations(options={}){
@@ -308,7 +308,21 @@ async function publishRemoteSequence(planId){
  });
 }
 
+function remoteDispatchView(){
+ const snap=remoteOpsSnapshot||{},orders=snap.orders||[],riders=snap.riders||[];
+ const dispatchable=orders.filter(o=>["pending","scheduled","searching_rider"].includes(o.status)&&!o.assigned_rider_id);
+ const active=orders.filter(o=>["assigned","accepted","at_pickup","picked_up","in_transit","at_delivery"].includes(o.status));
+ const card=o=>{
+  const rider=riders.find(r=>r.id===o.assigned_rider_id);
+  const pickup=o.pickup_address?.formatted||o.pickup_address?.address||o.pickup_address?.street||"Origen no disponible";
+  const destination=o.delivery_address?.formatted||o.delivery_address?.address||o.delivery_address?.street||"Destino no disponible";
+  const canDispatch=["pending","scheduled","searching_rider"].includes(o.status)&&!o.assigned_rider_id;
+  return '<article class="record"><div class="record-head"><div><h3>'+esc(o.order_code||o.id)+'</h3><p>'+esc(o.recipient_name||"Cliente")+' · '+esc(o.recipient_phone||"Sin teléfono")+'</p></div>'+pill(o.status,statusClass(o.status))+'</div><div class="kv"><div>Importe<b>'+money(Number(o.price_total_cents||0)/100)+'</b></div><div>Modalidad<b>'+esc(o.delivery_mode||o.service_type||"—")+'</b></div><div>Repartidor<b>'+esc(rider?.legal_name||"Sin asignar")+'</b></div><div>Solicitado<b>'+(o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—")+'</b></div></div><div class="activity-item"><b>Recolección</b><p>'+esc(pickup)+'</p></div><div class="activity-item"><b>Entrega</b><p>'+esc(destination)+'</p></div>'+(canDispatch?'<div class="record-actions"><button class="btn" data-action="remote-dispatch" data-id="'+esc(o.id)+'">Iniciar despacho seguro</button></div>':"")+'</article>';
+ };
+ return '<div class="panel"><div class="record-head"><div><h3>Despacho central de SPEED ARROW</h3><p class="muted">Cola y asignaciones consultadas directamente desde Supabase. La oferta y elegibilidad se validan en el servidor.</p></div><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>'+(snap.unavailable?.orders?'<div class="notice warning">No se pudo consultar delivery_orders: '+esc(snap.unavailable.orders)+'</div>':"")+'<div class="stats"><div class="stat"><small>Por despachar</small><strong>'+dispatchable.length+'</strong></div><div class="stat"><small>En operación</small><strong>'+active.length+'</strong></div><div class="stat"><small>Repartidores aprobados</small><strong>'+riders.filter(r=>r.onboarding_status==="approved").length+'</strong></div></div></div><div class="panel"><h3>Pedidos pendientes de asignación</h3>'+(dispatchable.length?dispatchable.map(card).join(""):'<div class="empty">No hay pedidos disponibles para iniciar despacho.</div>')+'</div><div class="panel"><h3>Entregas en curso</h3>'+(active.length?active.map(card).join(""):'<div class="empty">No hay entregas activas en este momento.</div>')+'</div>';
+}
 function dispatch(){
+ if(sessionAccessToken&&adminSessionUser)return remoteDispatchView();
  const d=db(),queue=d.orders.filter(o=>["ready","assigned","picked_up","on_route"].includes(o.status));
  const engine=recommendDispatch(d);
  const pairs=groupingReadiness(d);

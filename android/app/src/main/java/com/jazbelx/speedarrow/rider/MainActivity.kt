@@ -18,6 +18,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     private var startLocationAfterPermission = false
+    private var registerPushAfterPermission = false
     private val portalHost = "repartidores.ofertzone.com"
     private val portalUrl = "https://repartidores.ofertzone.com"
 
@@ -66,6 +67,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun ensurePush() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    registerPushAfterPermission = true
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), PUSH_PERMISSION_REQUEST)
+                    return@runOnUiThread
+                }
+                registerPushToken()
+            }
+        }
+
+        fun registerPushToken() {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 val token = if (task.isSuccessful) task.result else null
                 Thread {
@@ -151,7 +163,6 @@ class MainActivity : Activity() {
             }
         }
         setContentView(webView)
-        requestRuntimePermissions()
         if (savedInstanceState == null) webView.loadUrl(portalUrl) else webView.restoreState(savedInstanceState)
         syncExistingSession()
     }
@@ -188,6 +199,13 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PUSH_PERMISSION_REQUEST && registerPushAfterPermission) {
+            registerPushAfterPermission = false
+            val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (granted) RiderBridge().registerPushToken()
+            else if (::webView.isInitialized) webView.evaluateJavascript("window.__saNativePushReady && window.__saNativePushReady(false)", null)
+            return
+        }
         if (requestCode != PERMISSION_REQUEST || !startLocationAfterPermission) return
         if (hasLocationPermission()) {
             startLocationAfterPermission = false
@@ -204,8 +222,6 @@ class MainActivity : Activity() {
             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         if (permissions.isNotEmpty()) ActivityCompat.requestPermissions(this, permissions.toTypedArray(), PERMISSION_REQUEST)
     }
 
@@ -254,5 +270,6 @@ class MainActivity : Activity() {
     companion object {
         private const val PERMISSION_REQUEST = 44
         private const val FILE_CHOOSER_REQUEST = 45
+        private const val PUSH_PERMISSION_REQUEST = 46
     }
 }

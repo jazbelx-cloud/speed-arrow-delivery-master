@@ -39,6 +39,11 @@ internal class RiderLocationQueue(context: Context) {
     }
 
     @Synchronized
+    fun clear() {
+        prefs.edit().remove(KEY).apply()
+    }
+
+    @Synchronized
     fun size(): Int = readAll().length()
 
     private fun readAll(): JSONArray = try {

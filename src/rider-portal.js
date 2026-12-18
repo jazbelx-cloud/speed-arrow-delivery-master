@@ -297,7 +297,7 @@ async function init(){
  }
  if(hasRefreshToken){
   try{await refreshRiderSession(true);await loadProfile();scheduleSessionRefresh();return}
-  catch(e){showSessionRecovery("No se pudo renovar la sesión en este momento. Puede ser un fallo temporal de red o del servicio. Las credenciales se conservaron.");return}
+  catch(e){showSessionRecovery("No se pudo renovar la sesión: "+e.message+". Las credenciales se conservaron. Comprueba la conexión e inténtalo de nuevo.");return}
  }
  adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
  showLogin();

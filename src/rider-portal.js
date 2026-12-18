@@ -202,8 +202,8 @@ async function enableNotifications(){
  try{
   if(!accessToken)throw new Error("Inicia sesión para registrar este dispositivo.");
   if(window.AndroidRider){
-   const ready=await new Promise(resolve=>{let settled=false;window.__saNativePushReady=ok=>{if(settled)return;settled=true;resolve(!!ok)};window.AndroidRider.ensurePush();setTimeout(()=>{if(!settled){settled=true;resolve(false)}},20000)});
-   if(!ready)throw new Error("No se pudo registrar FCM. Revisa los permisos de notificaciones e inténtalo de nuevo.");
+   const ready=await new Promise(resolve=>{let settled=false;window.__saNativePushReady=(ok,reason)=>{if(settled)return;settled=true;resolve({ok:!!ok,reason:reason||""})};window.AndroidRider.ensurePush();setTimeout(()=>{if(!settled){settled=true;resolve(false)}},20000)});
+   if(!ready.ok)throw new Error(ready.reason||"No se pudo registrar FCM. Revisa los permisos de notificaciones e inténtalo de nuevo.");
    toast("Notificaciones del teléfono activadas.");
    return true;
   }

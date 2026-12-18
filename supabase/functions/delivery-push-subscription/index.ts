@@ -19,15 +19,22 @@ Deno.serve(async (req) => {
   })
   const { data: authData, error: authError } = await caller.auth.getUser()
   if (authError || !authData.user) return json({ error: 'UNAUTHORIZED' }, 401)
-  const { data: membership, error: membershipError } = await caller
-    .from('delivery_memberships').select('active').eq('user_id', authData.user.id).maybeSingle()
+  const server = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+  // Match the production tenancy model: approved riders are members of
+  // organization_memberships with role=rider, not delivery_memberships.
+  const { data: rider, error: riderError } = await server.from('riders')
+    .select('id,organization_id,onboarding_status').eq('user_id', authData.user.id).maybeSingle()
+  if (riderError) return json({ error: 'RIDER_LOOKUP_FAILED' }, 500)
+  if (!rider || rider.onboarding_status !== 'approved') return json({ error: 'RIDER_NOT_APPROVED' }, 403)
+  const { data: membership, error: membershipError } = await server.from('organization_memberships')
+    .select('id').eq('organization_id', rider.organization_id)
+    .eq('user_id', authData.user.id).eq('role', 'rider').eq('status', 'active').maybeSingle()
   if (membershipError) return json({ error: 'MEMBERSHIP_LOOKUP_FAILED' }, 500)
-  if (!membership?.active) return json({ error: 'MEMBERSHIP_INACTIVE' }, 403)
+  if (!membership) return json({ error: 'MEMBERSHIP_INACTIVE' }, 403)
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return json({ error: 'INVALID_JSON' }, 400) }
   const action = body.action
-  const server = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
 
   if (action === 'save') {
     const sub = body.subscription as Record<string, unknown> | undefined

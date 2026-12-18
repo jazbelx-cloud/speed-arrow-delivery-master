@@ -19,6 +19,7 @@ class MainActivity : Activity() {
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     private var startLocationAfterPermission = false
     private var registerPushAfterPermission = false
+    private var requestLocationForAvailability = false
     private val portalHost = "repartidores.ofertzone.com"
     private val portalUrl = "https://repartidores.ofertzone.com"
 
@@ -65,6 +66,17 @@ class MainActivity : Activity() {
             }
         }
 
+        @JavascriptInterface
+        fun ensureLocation() {
+            runOnUiThread {
+                if (hasLocationPermission()) {
+                    webView.evaluateJavascript("window.__saNativeLocationReady && window.__saNativeLocationReady(true)", null)
+                } else {
+                    requestLocationForAvailability = true
+                    requestRuntimePermissions()
+                }
+            }
+        }
         @JavascriptInterface
         fun ensurePush() {
             runOnUiThread {
@@ -199,7 +211,12 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == PUSH_PERMISSION_REQUEST && registerPushAfterPermission) {
+        if (requestCode == PERMISSION_REQUEST && requestLocationForAvailability) {
+            requestLocationForAvailability = false
+            val granted = hasLocationPermission()
+            if (::webView.isInitialized) webView.evaluateJavascript("window.__saNativeLocationReady && window.__saNativeLocationReady($granted)", null)
+            if (!granted) return
+        }\n                if (requestCode == PUSH_PERMISSION_REQUEST && registerPushAfterPermission) {
             registerPushAfterPermission = false
             val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (granted) RiderBridge().registerPushToken()

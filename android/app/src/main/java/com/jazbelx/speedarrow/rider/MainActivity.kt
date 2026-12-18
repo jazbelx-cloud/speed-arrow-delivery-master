@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
+import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -20,8 +21,16 @@ class MainActivity : Activity() {
     private var startLocationAfterPermission = false
     private var registerPushAfterPermission = false
     private var requestLocationForAvailability = false
-    private val portalHost = "repartidores.ofertzone.com"
-    private val portalUrl = "https://repartidores.ofertzone.com"
+    private val portalHost = "appassets.androidplatform.net"
+    private val portalUrl = "https://appassets.androidplatform.net/assets/rider.html"
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .setDomain(portalHost)
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
+    private fun isTrustedPortal(uri: Uri): Boolean =
+        uri.scheme == "https" && uri.host == portalHost && (uri.path ?: "").startsWith("/assets/")
 
     inner class RiderBridge {
         @JavascriptInterface
@@ -46,7 +55,7 @@ class MainActivity : Activity() {
             if (expectedRefreshToken.length !in 20..4096) return
             runOnUiThread {
                 val page = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return@runOnUiThread }
-                if (page.scheme != "https" || page.host != portalHost) return@runOnUiThread
+                if (!isTrustedPortal(page)) return@runOnUiThread
                 Thread {
                     val payload = try {
                         RiderApi(applicationContext).refreshStoredSession(expectedRefreshToken).toString()
@@ -55,7 +64,7 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         val current = try { Uri.parse(webView.url ?: "") } catch (_: Exception) { return@runOnUiThread }
-                        if (current.scheme != "https" || current.host != portalHost || !::webView.isInitialized) return@runOnUiThread
+                        if (!isTrustedPortal(current) || !::webView.isInitialized) return@runOnUiThread
                         webView.evaluateJavascript(
                             "window.__saNativeSessionRefreshResult && window.__saNativeSessionRefreshResult(${JSONObject.quote(callbackId)}, ${JSONObject.quote(payload)})",
                             null
@@ -90,6 +99,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun getMapToken(): String = BuildConfig.MAPBOX_PUBLIC_TOKEN
 
         @JavascriptInterface
         fun ensureLocation() {
@@ -159,17 +171,21 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         webView.addJavascriptInterface(RiderBridge(), "AndroidRider")
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 val page = try { Uri.parse(url) } catch (_: Exception) { return }
-                if (page.scheme != "https" || page.host != portalHost) return
+                if (!isTrustedPortal(page)) return
                 val payload = try { SecureSessionStore.read(applicationContext)?.toString() ?: "" } catch (_: Exception) { "" }
                 view.evaluateJavascript("window.__saRestoreNativeSession && window.__saRestoreNativeSession(${JSONObject.quote(payload)})", null)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (uri.scheme == "https" && uri.host == portalHost) return false
+                if (isTrustedPortal(uri)) return false
                 if (uri.scheme == "https" || uri.scheme == "http" || uri.scheme == "tel" || uri.scheme == "mailto") {
                     try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
                 }
@@ -183,7 +199,7 @@ class MainActivity : Activity() {
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                val trusted = try { Uri.parse(origin).scheme == "https" && Uri.parse(origin).host == portalHost } catch (_: Exception) { false }
+                val trusted = try { isTrustedPortal(Uri.parse(origin)) } catch (_: Exception) { false }
                 val granted = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 callback.invoke(origin, trusted && granted, false)
@@ -208,7 +224,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(webView)
-        if (savedInstanceState == null) webView.loadUrl(portalUrl) else webView.restoreState(savedInstanceState)
+        webView.loadUrl(portalUrl)
         syncExistingSession()
     }
 

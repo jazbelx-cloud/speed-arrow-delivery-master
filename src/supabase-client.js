@@ -35,13 +35,13 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     return body;
   }
   return {
-    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, bankName = null, accountHolder = null, clabe = null, profilePhoto = null, emailRedirectTo = null }) {
+    async signUpRiderAccount({ email, password, legalName, phone, vehicleType, registrationNumber = null, make = null, model = null, modelYear = null, bankName = null, accountHolder = null, clabe = null, profilePhoto = null, referralCode = null, emailRedirectTo = null }) {
       const signupUrl = new URL(`${safe.url}/auth/v1/signup`);
       if (emailRedirectTo) signupUrl.searchParams.set("redirect_to", emailRedirectTo);
       const response = await fetchImpl(signupUrl.toString(), {
         method: "POST",
         headers: { apikey: safe.anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, data: { display_name: legalName, phone, rider_registration: true, vehicle_type: vehicleType, registration_number: registrationNumber || null, make: make || null, model: model || null, model_year: modelYear ? Number(modelYear) : null } }),
+        body: JSON.stringify({ email, password, data: { display_name: legalName, phone, rider_registration: true, vehicle_type: vehicleType, registration_number: registrationNumber || null, make: make || null, model: model || null, model_year: modelYear ? Number(modelYear) : null, referral_code: String(referralCode || "").trim().toUpperCase() || null } }),
       });
       const raw = await response.text();
       let body = null;
@@ -241,7 +241,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
     async verifySession() {
       const user = await request("/auth/v1/user");
       if (!user?.id) throw new Error("Supabase no devolvió un usuario autenticado.");
-      return { userId: user.id, email: user.email || null };
+      return { userId: user.id, email: user.email || null, userMetadata: user.user_metadata || {} };
     },
     async ingestEvents(batch) {
       if (batch?.schema !== "jazbelx.delivery.sync-batch.v1" || !Array.isArray(batch.events) || !batch.events.length || batch.events.length > 100) {

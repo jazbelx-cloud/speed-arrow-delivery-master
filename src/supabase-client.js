@@ -206,16 +206,19 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       // Lecturas directas protegidas por RLS; las ofertas se consultan mediante
       // Edge Function porque delivery_assignment_offers no expone SELECT al navegador.
       const paths = {
-        riders: "/rest/v1/riders?select=id,legal_name,phone,onboarding_status,availability_status,created_at&order=created_at.desc&limit=100",
-        vehicles: "/rest/v1/vehicles?select=id,rider_id,vehicle_type,registration_number,make,model,max_payload_kg,status,route_enabled&order=created_at.desc&limit=100",
-        orders: "/rest/v1/delivery_orders?select=id,order_code,status,delivery_mode,service_type,recipient_name,recipient_phone,pickup_address,delivery_address,assigned_rider_id,assigned_vehicle_id,scheduled_at,requested_at,price_total_cents,price_currency,updated_at&order=requested_at.desc&limit=100",
+        riders: "/rest/v1/riders?select=id,user_id,legal_name,phone,onboarding_status,availability_status,created_at,updated_at,profile_photo_path&order=created_at.desc&limit=200",
+        vehicles: "/rest/v1/vehicles?select=id,rider_id,vehicle_type,registration_number,make,model,model_year,max_payload_kg,status,route_enabled,created_at&order=created_at.desc&limit=200",
+        orders: "/rest/v1/delivery_orders?select=id,order_code,status,delivery_mode,service_type,recipient_name,recipient_phone,pickup_address,delivery_address,assigned_rider_id,assigned_vehicle_id,scheduled_at,requested_at,price_total_cents,price_currency,updated_at,created_at,merchant_id&order=requested_at.desc&limit=200",
         routes: "/rest/v1/delivery_routes?select=id,route_code,status,rider_id,total_orders,updated_at&order=created_at.desc&limit=100",
+        merchants: "/rest/v1/merchants?select=id,legal_name,trade_name,status,created_at,merchant_org_id&order=created_at.desc&limit=200",
+        merchantLocations: "/rest/v1/merchant_locations?select=id,merchant_id,name,status,address,latitude,longitude,created_at&order=created_at.desc&limit=300",
       };
       const results = await Promise.all(Object.entries(paths).map(async ([key,path]) => {
         try { return [key, await request(path), null]; }
         catch (error) { return [key, [], String(error?.message || error)]; }
       }));
       const snapshot = Object.fromEntries(results.map(([key,data]) => [key,data]));
+      snapshot.unavailable = Object.fromEntries(results.filter(([,data,error]) => error).map(([key,,error]) => [key,error]));
       try {
         const offerData = await request("/functions/v1/delivery-assignment-offer", {
           method: "POST", body: JSON.stringify({ action: "admin_overview" })
@@ -223,9 +226,8 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
         snapshot.offers = Array.isArray(offerData?.offers) ? offerData.offers : [];
       } catch (error) {
         snapshot.offers = [];
-        snapshot.unavailable = { ...(snapshot.unavailable || {}), offers: String(error?.message || error) };
+        snapshot.unavailable.offers = String(error?.message || error);
       }
-      snapshot.unavailable = snapshot.unavailable || {};
       snapshot.fetchedAt = new Date().toISOString();
       return snapshot;
     },

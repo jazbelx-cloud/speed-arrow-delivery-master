@@ -11,6 +11,39 @@ let accessToken=sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=nu
 function readSeenOfferIds(){try{return new Set(JSON.parse(localStorage.getItem("speed_arrow_seen_offers")||"[]").filter(x=>typeof x==="string"))}catch{return new Set()}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function config(){return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY}}
+let nativeRefreshSequence=0;
+const nativeRefreshPending=new Map();
+window.__saNativeSessionRefreshResult=function(callbackId,raw){
+ const pending=nativeRefreshPending.get(callbackId);
+ if(!pending)return;
+ nativeRefreshPending.delete(callbackId);
+ clearTimeout(pending.timer);
+ try{
+  const body=JSON.parse(raw||"{}");
+  if(body.error)throw new Error(body.error);
+  if(!body.access_token||!body.refresh_token)throw new Error("Android no devolvió una sesión renovada válida.");
+  pending.resolve({
+   accessToken:body.access_token,
+   refreshToken:body.refresh_token,
+   expiresAt:body.expires_at||(body.expires_in?Math.floor(Date.now()/1000)+Number(body.expires_in):null),
+   user:body.user||null
+  });
+ }catch(error){pending.reject(error)}
+};
+function requestNativeSessionRefresh(refreshToken){
+ return new Promise((resolve,reject)=>{
+  if(!window.AndroidRider?.refreshSession){reject(new Error("El servicio nativo de sesión no está disponible."));return}
+  const callbackId="sa_refresh_"+(++nativeRefreshSequence);
+  const timer=setTimeout(()=>{
+   nativeRefreshPending.delete(callbackId);
+   reject(new Error("Android tardó demasiado en renovar la sesión. Inténtalo de nuevo."));
+  },25000);
+  nativeRefreshPending.set(callbackId,{resolve,reject,timer});
+  try{window.AndroidRider.refreshSession(callbackId,refreshToken)}
+  catch(error){clearTimeout(timer);nativeRefreshPending.delete(callbackId);reject(error)}
+ });
+}
+let sessionRefreshPromise=null;
 function persistRiderSession(session){
  accessToken=String(session?.accessToken||"");
  if(!accessToken)throw new Error("Supabase no devolvió un token de acceso.");
@@ -55,14 +88,19 @@ function clearRiderSession(){
  try{if(window.AndroidRider)window.AndroidRider.clearSession();}catch(e){}
 }
 async function refreshRiderSession(force=false){
- const refreshToken=localStorage.getItem("speed_arrow_rider_refresh_token");
- const expiresAt=Number(localStorage.getItem("speed_arrow_rider_expires_at")||0);
- if(!refreshToken)return false;
- if(!force&&expiresAt&&expiresAt>Date.now()/1000+120)return false;
- const authAdapter=createDeliverySupabaseAdapter({config:config(),accessToken:accessToken||"temporary-session-refresh-token-placeholder-000000000000000000"});
- const session=await authAdapter.refreshSession(refreshToken);
- persistRiderSession(session);
- return true;
+ if(sessionRefreshPromise)return sessionRefreshPromise;
+ sessionRefreshPromise=(async()=>{
+  const refreshToken=localStorage.getItem("speed_arrow_rider_refresh_token");
+  const expiresAt=Number(localStorage.getItem("speed_arrow_rider_expires_at")||0);
+  if(!refreshToken)return false;
+  if(!force&&expiresAt&&expiresAt>Date.now()/1000+120)return false;
+  const session=window.AndroidRider
+   ?await requestNativeSessionRefresh(refreshToken)
+   :await createDeliverySupabaseAdapter({config:config(),accessToken:accessToken||"temporary-session-refresh-token-placeholder-000000000000000000"}).refreshSession(refreshToken);
+  persistRiderSession(session);
+  return true;
+ })().finally(()=>{sessionRefreshPromise=null});
+ return sessionRefreshPromise;
 }
 function scheduleSessionRefresh(){
  if(sessionRefreshTimer!==null)clearInterval(sessionRefreshTimer);

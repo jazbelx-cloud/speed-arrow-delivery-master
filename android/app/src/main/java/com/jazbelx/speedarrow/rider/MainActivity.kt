@@ -17,6 +17,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var fileChooser: ValueCallback<Array<Uri>>? = null
+    private var startLocationAfterPermission = false
     private val portalHost = "repartidores.ofertzone.com"
     private val portalUrl = "https://repartidores.ofertzone.com"
 
@@ -49,14 +50,15 @@ class MainActivity : Activity() {
                             this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION
                         ) == PackageManager.PERMISSION_GRANTED
                     if (!granted) {
+                        startLocationAfterPermission = true
                         Toast.makeText(this@MainActivity, "Permite la ubicación para compartir tu ruta.", Toast.LENGTH_LONG).show()
                         requestRuntimePermissions()
                         return@runOnUiThread
                     }
-                    ContextCompat.startForegroundService(
-                        this@MainActivity, Intent(this@MainActivity, RiderLocationService::class.java)
-                    )
+                    startLocationAfterPermission = false
+                    startRiderLocationService()
                 } else {
+                    startLocationAfterPermission = false
                     stopService(Intent(this@MainActivity, RiderLocationService::class.java))
                 }
             }
@@ -162,6 +164,37 @@ class MainActivity : Activity() {
                 val rider = RiderApi(this)
                 // Refresh is performed by the portal; this only preserves the native background session.
             } catch (_: Exception) {}
+        }
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun startRiderLocationService() {
+        if (!hasLocationPermission()) return
+        try {
+            ContextCompat.startForegroundService(
+                this, Intent(this, RiderLocationService::class.java)
+            )
+        } catch (error: Exception) {
+            Toast.makeText(this, "No se pudo iniciar el GPS en segundo plano: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != PERMISSION_REQUEST || !startLocationAfterPermission) return
+        if (hasLocationPermission()) {
+            startLocationAfterPermission = false
+            startRiderLocationService()
+        } else {
+            startLocationAfterPermission = false
+            Toast.makeText(this, "La ubicación sigue desactivada. Actívala para compartir tu ruta.", Toast.LENGTH_LONG).show()
         }
     }
 

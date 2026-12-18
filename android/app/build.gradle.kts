@@ -22,7 +22,7 @@ dependencies {
 }
 
 tasks.register<Copy>("packageRiderPortal") {
- from(repoRoot.resolve("android/rider-android.html")) { rename { "rider.html" } }
+ from(repoRoot.resolve("rider.html")) { rename { "rider.html" } }
  from(repoRoot.resolve("src")) {
   include("rider-portal.js", "supabase-client.js", "push-client.js", "live-map.js", "styles.css")
   into("src")

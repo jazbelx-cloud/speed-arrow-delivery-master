@@ -19,6 +19,10 @@ function persistRiderSession(session){
  if(session?.expiresAt)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expiresAt));else localStorage.removeItem("speed_arrow_rider_expires_at");
  adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
  scheduleSessionRefresh();
+ syncNativeRiderSession();
+}
+function syncNativeRiderSession(){
+ try{if(window.AndroidRider&&accessToken)window.AndroidRider.syncSession(accessToken,localStorage.getItem("speed_arrow_rider_refresh_token")||"",Number(localStorage.getItem("speed_arrow_rider_expires_at")||0));}catch(e){console.warn("SPEED ARROW Android session:",e)}
 }
 function clearRiderSession(){
  accessToken="";
@@ -26,6 +30,7 @@ function clearRiderSession(){
  localStorage.removeItem("speed_arrow_rider_refresh_token");
  localStorage.removeItem("speed_arrow_rider_expires_at");
  if(sessionRefreshTimer!==null){clearInterval(sessionRefreshTimer);sessionRefreshTimer=null;}
+ try{if(window.AndroidRider)window.AndroidRider.clearSession();}catch(e){}
 }
 async function refreshRiderSession(force=false){
  const refreshToken=localStorage.getItem("speed_arrow_rider_refresh_token");
@@ -121,11 +126,17 @@ function bindOfferActions(){root.querySelectorAll("[data-response]").forEach(b=>
 function bindDeliveryActions(){root.querySelectorAll("[data-confirm-pickup-payment]").forEach(b=>{b.onclick=async()=>{if(b.disabled)return;if(!confirm("Confirma que entregaste el efectivo indicado al restaurante y recibiste el pedido. Esta acción quedará registrada."))return;b.disabled=true;try{await adapter.confirmPickupPayment(b.dataset.confirmPickupPayment);toast("Pago al restaurante registrado. Ahora puedes confirmar la recolección.");await loadOffers(false)}catch(e){b.disabled=false;toast(e.message)}}});root.querySelectorAll("[data-advance-order]").forEach(b=>{b.onclick=async()=>{if(b.disabled)return;const final=b.dataset.nextStatus==="delivered";const amountCents=Number(b.dataset.collectionCents||0);const confirmation=amountCents>0?"Confirma que recibiste del cliente "+money(amountCents)+" en efectivo. Al continuar se finalizará la entrega.":"Confirma que entregaste el pedido al cliente. Al continuar se finalizará la entrega.";if(final&&!confirm(confirmation))return;b.disabled=true;try{await adapter.advanceMyDeliveryStatus(b.dataset.advanceOrder,b.dataset.nextStatus,final?{cashCollected:true,amountCents}:null);toast(final?(amountCents>0?"Cobro confirmado y entrega finalizada.":"Entrega finalizada."):"Seguimiento actualizado.");await loadOffers(false);if(currentTab!=="home")renderPortal()}catch(e){b.disabled=false;toast(e.message)}}})}
 function stopOfferPolling(){if(offerPollTimer!==null){clearInterval(offerPollTimer);offerPollTimer=null}}
 function syncOfferPolling(){const active=profile?.availability_status==="available"&&profile?.onboarding_status==="approved";if(!active){stopOfferPolling();return}if(offerPollTimer===null)offerPollTimer=setInterval(()=>{if(!document.hidden)loadOffers(false)},2500)}
-async function toggleAvailability(){const b=document.querySelector("#availabilityToggle");if(!b||busy)return;busy=true;b.disabled=true;b.textContent="ACTUALIZANDO…";try{const next=profile.availability_status==="available"?"offline":"available";if(next==="available"){const pushReady=await enableNotifications();if(!pushReady)throw new Error("No puedes conectarte todavía: activa las notificaciones Push en este dispositivo para recibir ofertas en segundo plano.");}const r=await adapter.setRiderAvailability(next);profile.availability_status=r.rider.availability_status;toast(next==="available"?"Ya estás conectado y las notificaciones están listas.":"Te desconectaste correctamente.");renderPortal()}catch(e){b.disabled=false;b.textContent=profile.availability_status==="available"?"Desconectarme":"Conectarme";toast(e.message)}finally{busy=false}}
+async function toggleAvailability(){const b=document.querySelector("#availabilityToggle");if(!b||busy)return;busy=true;b.disabled=true;b.textContent="ACTUALIZANDO…";try{const next=profile.availability_status==="available"?"offline":"available";if(next==="available"){const pushReady=await enableNotifications();if(!pushReady)throw new Error("No puedes conectarte todavía: activa las notificaciones Push en este dispositivo para recibir ofertas en segundo plano.");}const r=await adapter.setRiderAvailability(next);profile.availability_status=r.rider.availability_status;try{if(window.AndroidRider)window.AndroidRider.setAvailability(next==="available")}catch(e){console.warn("SPEED ARROW Android location:",e)}toast(next==="available"?"Ya estás conectado y las notificaciones están listas.":"Te desconectaste correctamente.");renderPortal()}catch(e){b.disabled=false;b.textContent=profile.availability_status==="available"?"Desconectarme":"Conectarme";toast(e.message)}finally{busy=false}}
 async function respond(id,response){try{await adapter.respondToOffer({offerId:id,response,reason:"Respuesta desde portal SPEED ARROW"});toast(response==="accept"?"Entrega aceptada.":"Oferta rechazada.");await loadOffers(false);renderPortal()}catch(e){toast(e.message)}}
 async function enableNotifications(){
  try{
   if(!accessToken)throw new Error("Inicia sesión para registrar este dispositivo.");
+  if(window.AndroidRider){
+   const ready=await new Promise(resolve=>{let settled=false;window.__saNativePushReady=ok=>{if(settled)return;settled=true;resolve(!!ok)};window.AndroidRider.ensurePush();setTimeout(()=>{if(!settled){settled=true;resolve(false)}},20000)});
+   if(!ready)throw new Error("No se pudo registrar FCM. Revisa los permisos de notificaciones e inténtalo de nuevo.");
+   toast("Notificaciones del teléfono activadas.");
+   return true;
+  }
   if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("Este navegador no admite notificaciones Push. Usa Chrome actualizado e instala SPEED ARROW.");
   const keyResponse=await fetch(SUPABASE_URL+"/rest/v1/rpc/speed_arrow_get_vapid_public_key",{
    method:"POST",headers:{apikey:SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:"{}"
@@ -150,7 +161,7 @@ async function enableNotifications(){
  }catch(e){toast("No se pudieron activar las notificaciones: "+e.message);return false}
 }
 function toast(t){const el=document.querySelector("#toast");if(!el)return;clearTimeout(toastTimer);el.textContent=t;el.classList.add("visible");toastTimer=setTimeout(()=>{el.textContent="";el.classList.remove("visible")},3200)}
-async function logout(){try{if(profile?.availability_status==="available"){const result=await adapter.setRiderAvailability("offline");profile.availability_status=result.rider.availability_status;}stopGpsTracking();stopOfferPolling();clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}catch(error){toast("No se pudo cerrar la sesión: "+error.message)}}
+async function logout(){try{if(profile?.availability_status==="available"){const result=await adapter.setRiderAvailability("offline");profile.availability_status=result.rider.availability_status;}stopGpsTracking();stopOfferPolling();try{if(window.AndroidRider)window.AndroidRider.setAvailability(false)}catch(e){}clearRiderSession();profile=null;pendingOffers=[];activeDeliveries=[];adapter=null;showLogin()}catch(error){toast("No se pudo cerrar la sesión: "+error.message)}}
 function showLogin(){form("Acceso de repartidor","Ingresa con el correo y contraseña de tu cuenta SPEED ARROW.",[{name:"email",label:"Correo electrónico",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],async f=>{const s=await adapter.signIn(f);persistRiderSession(s);await loadProfile()},'<p class="muted">¿Aún no tienes cuenta? <button type="button" id="goSignup" class="text-link">Solicitar registro como repartidor</button></p>');document.querySelector("#goSignup").onclick=showSignup;
  const install=document.createElement("section");
  install.className="rider-card";

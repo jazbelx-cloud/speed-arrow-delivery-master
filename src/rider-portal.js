@@ -24,23 +24,28 @@ function persistRiderSession(session){
 function syncNativeRiderSession(){
  try{if(window.AndroidRider&&accessToken)window.AndroidRider.syncSession(accessToken,localStorage.getItem("speed_arrow_rider_refresh_token")||"",Number(localStorage.getItem("speed_arrow_rider_expires_at")||0));}catch(e){console.warn("SPEED ARROW Android session:",e)}
 }
-function restoreNativeRiderSession(){
- if(accessToken||!window.AndroidRider||typeof window.AndroidRider.getStoredSession!=="function")return;
+let nativeRestoreReady=!window.AndroidRider,portalInitStarted=false,nativeRestoreTimer=null;
+function startPortalInit(){if(portalInitStarted)return;portalInitStarted=true;init();}
+window.__saRestoreNativeSession=function(raw){
+ if(nativeRestoreReady)return;
+ nativeRestoreReady=true;
+ if(nativeRestoreTimer!==null){clearTimeout(nativeRestoreTimer);nativeRestoreTimer=null;}
  try{
-  const raw=window.AndroidRider.getStoredSession();
-  if(!raw)return;
-  const session=JSON.parse(raw);
-  const restoredAccess=String(session?.access_token||"");
-  if(restoredAccess.length<30)return;
-  accessToken=restoredAccess;
-  sessionStorage.setItem("speed_arrow_rider_token",restoredAccess);
-  if(session.refresh_token)localStorage.setItem("speed_arrow_rider_refresh_token",String(session.refresh_token));
-  if(session.expires_at)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expires_at));
-  adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
+  if(raw){
+   const session=JSON.parse(raw),restoredAccess=String(session?.access_token||"");
+   if(restoredAccess.length>=30){
+    accessToken=restoredAccess;
+    sessionStorage.setItem("speed_arrow_rider_token",restoredAccess);
+    if(session.refresh_token)localStorage.setItem("speed_arrow_rider_refresh_token",String(session.refresh_token));else localStorage.removeItem("speed_arrow_rider_refresh_token");
+    if(session.expires_at)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expires_at));else localStorage.removeItem("speed_arrow_rider_expires_at");
+    adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
+   }
+  }
+  if(accessToken)syncNativeRiderSession();
  }catch(error){console.warn("No se pudo restaurar la sesión nativa SPEED ARROW:",error)}
-}
-restoreNativeRiderSession();
-syncNativeRiderSession();
+ startPortalInit();
+};
+if(!nativeRestoreReady){nativeRestoreTimer=setTimeout(()=>{if(nativeRestoreReady)return;nativeRestoreReady=true;if(accessToken)syncNativeRiderSession();startPortalInit();},2500);}
 function clearRiderSession(){
  accessToken="";
  sessionStorage.removeItem("speed_arrow_rider_token");
@@ -279,4 +284,4 @@ window.addEventListener('online',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&adapter&&profile?.availability_status==='available'){if(!navigator.onLine){saConnectivityState='offline';saConnectivityAlert('offline')}else{saConnectivityState='online';loadOffers(false)}}});
 window.addEventListener('focus',()=>{if(adapter&&profile?.availability_status==='available'&&navigator.onLine)loadOffers(false)});
-init();
+if(nativeRestoreReady)startPortalInit();

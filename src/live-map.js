@@ -15,7 +15,10 @@ async function getToken() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok || typeof body?.mapboxToken !== 'string' || !body.mapboxToken.startsWith('pk.')) throw new Error(body?.error || 'No se pudo obtener la configuración central de mapas.');
       return body.mapboxToken;
-    })()
+    })();
+  }
+  return mapTokenPromise;
+}
 async function loadMapbox() {
   const token = await getToken();
   if (window.mapboxgl) { window.mapboxgl.accessToken = token; return window.mapboxgl; }

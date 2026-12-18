@@ -24,6 +24,7 @@ function persistRiderSession(session){
 function syncNativeRiderSession(){
  try{if(window.AndroidRider&&accessToken)window.AndroidRider.syncSession(accessToken,localStorage.getItem("speed_arrow_rider_refresh_token")||"",Number(localStorage.getItem("speed_arrow_rider_expires_at")||0));}catch(e){console.warn("SPEED ARROW Android session:",e)}
 }
+syncNativeRiderSession();
 function clearRiderSession(){
  accessToken="";
  sessionStorage.removeItem("speed_arrow_rider_token");

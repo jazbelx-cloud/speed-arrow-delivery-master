@@ -57,8 +57,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun clearSession() {
-            SecureSessionStore.clear(applicationContext)
+            // Stop location updates before clearing the account-bound offline queue.
             stopService(Intent(applicationContext, RiderLocationService::class.java))
+            SecureSessionStore.clear(applicationContext)
         }
 
         @JavascriptInterface

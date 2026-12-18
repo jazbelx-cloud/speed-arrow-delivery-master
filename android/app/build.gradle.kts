@@ -4,10 +4,10 @@ val repoRoot = rootProject.projectDir.parentFile
 
 android {
  namespace = "com.jazbelx.speedarrow.rider"
- compileSdk = 36
+ compileSdk = 35
  defaultConfig {
   applicationId = "com.jazbelx.speedarrow.rider"
-  minSdk = 24; targetSdk = 35; versionCode = 4; versionName = "0.4.0"
+  minSdk = 24; targetSdk = 35; versionCode = 5; versionName = "0.5.0"
   buildConfigField("String", "MAPBOX_PUBLIC_TOKEN", "\"$riderMapboxToken\"")
  }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -17,7 +17,7 @@ android {
 dependencies {
  implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
  implementation("com.google.firebase:firebase-messaging")
- implementation("androidx.core:core-ktx:1.17.0")
+ implementation("androidx.core:core-ktx:1.16.0")
  implementation("androidx.webkit:webkit:1.14.0")
 }
 

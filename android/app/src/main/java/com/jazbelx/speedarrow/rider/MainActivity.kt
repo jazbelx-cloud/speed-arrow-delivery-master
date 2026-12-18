@@ -331,8 +331,13 @@ class MainActivity : Activity() {
         if (!::webView.isInitialized) return
         if (openLocalPortalFromIntent(intent)) return
         val offerId = intent.getStringExtra("offer_id")?.takeIf { it.isNotBlank() }
-        if (offerId != null) {
-            webView.loadUrl("$portalUrl?offer=" + Uri.encode(offerId))
+        val orderId = intent.getStringExtra("order_id")?.takeIf { it.isNotBlank() }
+        val target = Uri.parse(portalUrl).buildUpon().apply {
+            offerId?.let { appendQueryParameter("offer", it) }
+            orderId?.let { appendQueryParameter("order", it) }
+        }.build()
+        if (offerId != null || orderId != null) {
+            webView.loadUrl(target.toString())
         } else {
             webView.reload()
         }

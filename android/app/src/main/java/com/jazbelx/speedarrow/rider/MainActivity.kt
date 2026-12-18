@@ -186,7 +186,7 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            geolocationEnabled = true
+            setGeolocationEnabled(true)
             cacheMode = WebSettings.LOAD_DEFAULT
             if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }

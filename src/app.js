@@ -700,7 +700,7 @@ function handleAction(a){
  case "new-order":newOrder();break;
  case "edit-order":newOrder(db().orders.find(o=>o.id===id));break;
  case "advance-order":advanceOrder(id);break;
- case "assign-order":assignOrder(id);break;
+ case "assign-order":if(sessionAccessToken&&adminSessionUser){(async()=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();let snapshot=remoteOpsSnapshot;if(!snapshot?.orders?.length)snapshot=await adapter.loadOperationalSnapshot();const remoteOrder=(snapshot?.orders||[]).find(o=>o.id===id||o.order_code===id);if(!remoteOrder){toast("El pedido no aparece en Supabase. Actualiza los datos; no se usará la lista local para asignarlo.");remoteOpsSnapshot=snapshot||remoteOpsSnapshot;return;}dispatchRemoteOrder(remoteOrder.id);}catch(error){toast("No se pudo localizar el pedido remoto: "+(error.message||error));}})();}else assignOrder(id);break;
  case "remote-dispatch":dispatchRemoteOrder(id);break;
  case "rider-reject":reassignAfterRiderRejection(id);break;
  case "rider-accept":acceptRiderAssignment(id);break;

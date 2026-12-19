@@ -6,7 +6,6 @@ let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
 let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
 let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
 let activeLocations = [];
-let activeLocations = [];
 let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
@@ -139,9 +138,22 @@ function renderLocations(locations) {
 function renderPickupAddress() {
   const box = $("pickupAddress");
   if (!box) return;
-  const location = activeLocations.find((item) => item.id === selectedLocationId);
-  const address = location?.address;
-  const formatted = typeof address === "string" ? address : (address?.formatted || address?.formatted_address || address?.label || [address?.street, address?.number, address?.neighborhood, address?.city, address?.state, address?.country].filter(Boolean).join(", "));
+  const location = activeLocations.find((item) => String(item.id) === String(selectedLocationId));
+  if (!location) {
+    box.textContent = activeLocations.length
+      ? "Selecciona una sucursal para cargar su dirección."
+      : "No hay sucursales activas disponibles para esta cuenta.";
+    return;
+  }
+  const address = location.address ?? location.pickup_address ?? location.address_data ?? null;
+  const values = typeof address === "string" ? [address] : [
+    address?.formatted, address?.formatted_address, address?.label, address?.address_line,
+    address?.street, address?.number, address?.neighborhood, address?.colony,
+    address?.city, address?.municipality, address?.state, address?.country,
+  ];
+  const formatted = values.filter((value) => typeof value === "string" && value.trim()).join(", ")
+    || [location.address_line, location.street, location.neighborhood, location.city, location.state, location.country]
+      .filter((value) => typeof value === "string" && value.trim()).join(", ");
   box.textContent = formatted || "La sucursal no tiene una dirección registrada. Contacta a soporte antes de solicitar el envío.";
 }
 async function loadDashboard() {

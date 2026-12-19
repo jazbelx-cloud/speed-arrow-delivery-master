@@ -21,3 +21,6 @@ verify_jwt = true
 
 [functions.delivery-fcm-token]
 verify_jwt = true
+
+[functions.speed-arrow-merchant-portal]
+verify_jwt = true

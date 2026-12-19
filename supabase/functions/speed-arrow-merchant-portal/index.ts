@@ -533,7 +533,10 @@ Deno.serve(async (req: Request) => {
       const sourceOrderId = text(body.source_order_id, 160);
       const recipientName = text(body.recipient_name, 120);
       const recipientPhone = text(body.recipient_phone, 40);
-      const cargoDescription = text(body.cargo_description, 300);\n      const paymentMethod = text(body.payment_method, 40) || "pay_at_business";\n      const deliveryNotes = text(body.delivery_notes, 500).trim();
+      const cargoDescription = text(body.cargo_description, 300);
+      const paymentMethod = text(body.payment_method, 40) || "pay_at_business";
+      const businessPaymentAmountCents = body.business_payment_amount_cents == null ? null : Number(body.business_payment_amount_cents);
+      const deliveryNotes = text(body.delivery_notes, 500).trim();
       if (!isUuid(quoteId) || !sourceOrderId || !recipientName || !recipientPhone || !["pay_at_business", "card_delivery_fee"].includes(paymentMethod) || deliveryNotes.length > 500 || (paymentMethod === "pay_at_business" && (!Number.isSafeInteger(businessPaymentAmountCents) || businessPaymentAmountCents <= 0 || businessPaymentAmountCents > 99999999)) || (paymentMethod === "card_delivery_fee" && businessPaymentAmountCents != null)) {
         return json({ error: "ORDER_FIELDS_REQUIRED" }, 400, origin);
       }

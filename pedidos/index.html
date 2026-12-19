@@ -12,11 +12,11 @@
 <main>
 <section id="loginView" class="login-layout">
 <div class="intro"><span class="eyebrow">LOGÍSTICA BAJO DEMANDA</span><h1>Tus envíos,<br><em>en movimiento.</em></h1><p>Solicita un repartidor, consulta tus envíos y mantén cada entrega bajo control desde un solo lugar.</p><div class="features"><div><b>01</b><span>Cotización con tarifas vigentes</span></div><div><b>02</b><span>Asignación con la red SPEED ARROW</span></div><div><b>03</b><span>Seguimiento de cada servicio</span></div></div></div>
-<div class="panel login-panel"><div class="panel-icon">↗</div><span class="eyebrow">ACCESO PARA COMERCIOS</span><h2>Bienvenido</h2><p class="muted">Ingresa con los datos de acceso que te proporcionó SPEED ARROW.</p>
-<form id="loginForm"><label for="phone">Teléfono registrado</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="10 dígitos" maxlength="20" required><label for="pin">PIN de acceso</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="8 a 12 letras o números" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" title="Ingresa de 8 a 12 letras o números" required><button class="primary" type="submit">Entrar al portal <span>→</span></button><p id="loginError" class="error" role="alert"></p></form>
+<div class="panel login-panel"><div class="panel-icon">↗</div><span class="eyebrow">ACCESO PARA COMERCIOS</span><h2>Bienvenido</h2><p class="muted">Ingresa con tu teléfono y contraseña.</p>
+<form id="loginForm"><label for="phone">Teléfono registrado</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="10 dígitos" maxlength="20" required><label for="pin">Contraseña</label><input id="pin" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" minlength="8" maxlength="72" required><button class="primary" type="submit">Entrar al portal <span>→</span></button><p id="loginError" class="error" role="alert"></p></form>
 <details class="activation" id="accessRequest">
 <summary>¿Tu negocio aún no tiene cuenta? Solicitar acceso</summary>
-<p class="muted">Registra tu negocio y crea tu PIN. Podrás entrar inmediatamente, sin correo ni SMS.</p>
+<p class="muted">Registra tu negocio y crea tu contraseña. Podrás entrar y solicitar repartidores inmediatamente, sin confirmaciones.</p>
 <form id="accessRequestForm">
 <label for="businessName">Nombre del negocio</label>
 <input id="businessName" name="business_name" required minlength="2" maxlength="120" autocomplete="organization" placeholder="Ej. Hikari Food">
@@ -24,7 +24,7 @@
 <input id="businessPhone" name="phone" type="tel" inputmode="tel" required minlength="10" maxlength="20" autocomplete="tel" placeholder="10 dígitos">
 <label for="businessAddress">Dirección del negocio</label>
 <textarea id="businessAddress" name="address" required minlength="8" maxlength="300" autocomplete="street-address" placeholder="Calle, número, colonia y ciudad"></textarea>
-<label for="registerPin">Crea tu PIN (8 a 12 letras o números)</label><input id="registerPin" type="password" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" autocomplete="new-password" required placeholder="Tu PIN de acceso"><label for="businessType">Tipo de negocio</label>
+<label for="registerPin">Crea una contraseña</label><input id="registerPin" type="password" minlength="8" maxlength="72" autocomplete="new-password" required placeholder="Crea tu contraseña"><label for="businessType">Tipo de negocio</label>
 <select id="businessType" name="business_type" required>
 <option value="restaurante">Restaurante</option><option value="tienda">Tienda</option><option value="farmacia">Farmacia</option><option value="otro">Otro</option>
 </select>
@@ -33,7 +33,7 @@
 <p id="accessRequestError" class="error" role="alert"></p>
 </form>
 </details>
-<p class="help">¿Ya tienes cuenta? Ingresa con tu teléfono y PIN.</p></div>
+<p class="help">¿Ya tienes cuenta? Ingresa con tu teléfono y contraseña.</p></div>
 </section>
 <section id="appView" hidden>
 <div class="welcome"><div><span class="eyebrow">PANEL DEL COMERCIO</span><h1>Hola, <em id="merchantName">negocio</em></h1><p class="muted">Administra tus solicitudes de envío.</p><label class="branch-label" for="branchSelect">Sucursal activa</label><select id="branchSelect" aria-label="Sucursal activa"></select></div><button id="logoutBtn" class="ghost">Cerrar sesión</button></div>

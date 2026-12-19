@@ -1,23 +1,369 @@
-/* SPEED ARROW merchant portal. API is intentionally fail-closed until the
-   authenticated portal Edge Function is deployed and configured. */
+/* SPEED ARROW merchant portal — independent pedidos.ofertzone.com */
 const API = "https://vznwhugakgeqxruhjldn.supabase.co/functions/v1/speed-arrow-merchant-portal";
 const $ = (id) => document.getElementById(id);
 let sessionToken = sessionStorage.getItem("sa_portal_session") || "";
-let quote = null;
-async function call(action, payload = {}) {
-  const response = await fetch(API, {method:"POST",headers:{"Content-Type":"application/json",...(sessionToken?{Authorization:"Bearer "+sessionToken}:{})},body:JSON.stringify({action,...payload})});
-  const data = await response.json().catch(()=>({error:"Respuesta inválida del servidor"}));
-  if(!response.ok) throw new Error(data.error || "No fue posible completar la solicitud");
+let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
+let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
+let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
+let activeQuote = null;
+let refreshTimer = null;
+let knownOrderStates = new Map();
+
+async function refreshSession() {
+  if (!refreshToken) throw new Error("La sesión venció. Inicia sesión nuevamente.");
+  const response = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ action: "refresh", refresh_token: refreshToken }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) {
+    logout();
+    throw new Error("La sesión venció. Inicia sesión nuevamente.");
+  }
+  saveSession(data);
+}
+function saveSession(data) {
+  sessionToken = data.access_token;
+  refreshToken = data.refresh_token;
+  sessionExpiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000;
+  sessionStorage.setItem("sa_portal_session", sessionToken);
+  sessionStorage.setItem("sa_portal_refresh", refreshToken);
+  sessionStorage.setItem("sa_portal_expiry", String(sessionExpiresAt));
+}
+async function call(action, payload = {}, retried = false) {
+  const headers = { "Content-Type": "application/json" };
+  if (!["login", "refresh", "request_activation_code", "complete_activation"].includes(action) && sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  const response = await fetch(API, {
+    method: "POST",
+    headers,
+    cache: "no-store",
+    body: JSON.stringify({ action, ...( ["dashboard", "quote", "create_order"].includes(action) && selectedLocationId ? { location_id: selectedLocationId } : {}), ...payload }),
+  });
+  const data = await response.json().catch(() => ({ error: "Respuesta inválida del servidor" }));
+  if (response.status === 401 && action !== "login" && action !== "refresh" && !retried && refreshToken) {
+    await refreshSession();
+    return call(action, payload, true);
+  }
+  if (!response.ok) {
+    if (response.status === 401 && action !== "login") logout();
+    throw new Error(data.error || "No fue posible completar la solicitud");
+  }
   return data;
 }
-function money(cents,currency="MXN"){return new Intl.NumberFormat("es-MX",{style:"currency",currency}).format(Number(cents||0)/100)}
-function showError(id,error){$(id).textContent=error?.message||String(error)}
-async function loadDashboard(){const data=await call("dashboard");$("merchantName").textContent=data.merchant_name||"tu negocio";const orders=data.orders||[];$("totalCount").textContent=orders.length;$("activeCount").textContent=orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;$("doneCount").textContent=orders.filter(o=>o.status==="delivered").length;$("ordersList").innerHTML=orders.length?orders.map(o=>{const el=document.createElement("article");el.className="order";const title=document.createElement("b");title.textContent=o.order_code||"Envío";const detail=document.createElement("small");detail.textContent=(o.status_label||o.status||"En proceso")+" · "+(o.destination||"Destino registrado");el.append(title,detail);return el.outerHTML}).join(""):'<p class="muted">Aún no tienes solicitudes de envío.</p>'}
-function enter(){ $("loginView").hidden=true;$("appView").hidden=false;loadDashboard().catch(e=>{showError("deliveryError",e);logout()})}
-function logout(){sessionToken="";sessionStorage.removeItem("sa_portal_session");$("appView").hidden=true;$("loginView").hidden=false}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginError").textContent="";try{const data=await call("login",{phone:$("phone").value.trim(),pin:$("pin").value});sessionToken=data.session_token;sessionStorage.setItem("sa_portal_session",sessionToken);enter()}catch(err){showError("loginError",err)}});
-$("quoteBtn").addEventListener("click",async()=>{quote=null;$("quoteBox").hidden=true;$("deliveryError").textContent="";try{const data=await call("quote",{destination:$("destination").value.trim(),distance_km:Number($("distance").value),urgency:$("urgency").value});quote=data.quote;$("quoteAmount").textContent=money(quote.total_cents,quote.currency||"MXN");$("quoteDetail").textContent="Cotización temporal. La ruta y el importe se validan nuevamente al confirmar.";$("quoteBox").hidden=false}catch(err){showError("deliveryError",err)}});
-$("deliveryForm").addEventListener("submit",async e=>{e.preventDefault();if(!quote){showError("deliveryError","Primero calcula la cotización.");return}try{const result=await call("create_order",{quote_id:quote.id,recipient_name:$("recipient").value.trim(),recipient_phone:$("recipientPhone").value.trim(),destination:$("destination").value.trim(),cargo_description:$("cargo").value.trim()});quote=null;$("quoteBox").hidden=true;$("deliveryForm").reset();$("deliveryError").textContent="Solicitud recibida: "+(result.order_code||"envío registrado");await loadDashboard()}catch(err){showError("deliveryError",err)}});
-$("refreshBtn").addEventListener("click",()=>loadDashboard().catch(e=>showError("deliveryError",e)));
-$("logoutBtn").addEventListener("click",logout);
-if(sessionToken)enter();
+function money(cents, currency = "MXN") {
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(Number(cents || 0) / 100);
+}
+function showError(id, error) { $(id).textContent = error?.message || String(error); }
+function statusLabel(status) {
+  const labels = {
+    pending: "Pendiente de asignación", quoted: "Cotizado", accepted: "Aceptado",
+    preparing: "En preparación", ready: "Listo para recolección",
+    assigned: "Repartidor asignado", rider_assigned: "Repartidor asignado",
+    picked_up: "Recolectado", collected: "Recolectado", in_transit: "En camino",
+    delivered: "Entregado", cancelled: "Cancelado", failed: "Incidencia",
+  };
+  return labels[status] || String(status || "En proceso").replaceAll("_", " ");
+}
+function safeText(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = value == null ? "" : String(value);
+  return node;
+}
+function renderOrders(orders) {
+  const list = $("ordersList");
+  list.replaceChildren();
+  if (!orders.length) {
+    list.append(safeText("p", "muted", "Aún no tienes solicitudes de envío."));
+    return;
+  }
+  for (const order of orders) {
+    const card = safeText("article", "order", "");
+    const head = safeText("div", "order-head", "");
+    head.append(safeText("b", "", order.order_code || "Envío"));
+    head.append(safeText("span", "order-status", statusLabel(order.status)));
+    card.append(head);
+    const address = order.delivery_address?.label || order.delivery_address?.formatted_address || "Destino registrado";
+    card.append(safeText("p", "order-address", address));
+    const paymentMethod = order.source_order_snapshot?.payment_method;
+    if (paymentMethod) card.append(safeText("small", "order-payment", paymentMethod === "card_delivery_fee" ? "Pago con tarjeta: solo envío" : "Pago en negocio"));
+    const businessAmountCents = Number(order.source_order_snapshot?.business_payment_amount_cents || 0);
+    if (paymentMethod === "pay_at_business" && businessAmountCents > 0) card.append(safeText("strong", "order-payment-amount", "A cobrar en negocio: " + money(businessAmountCents, "MXN")));
+    const notes = order.source_order_snapshot?.delivery_notes;
+    if (notes) card.append(safeText("p", "order-notes", "Notas: " + notes));
+    if (order.rider_name) {
+      card.append(safeText("p", "order-rider", "Repartidor: " + order.rider_name));
+    } else if (!["delivered", "cancelled"].includes(order.status)) {
+      card.append(safeText("p", "order-rider muted", "Buscando repartidor disponible…"));
+    }
+    const location = order.rider_location;
+    if (location && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude))) {
+      const link = safeText("a", "tracking-link", "Ver ubicación del repartidor");
+      link.href = "https://www.google.com/maps?q=" + encodeURIComponent(location.latitude + "," + location.longitude);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      card.append(link);
+    }
+    if (order.price_total_cents != null) card.append(safeText("small", "order-price", money(order.price_total_cents, order.price_currency || "MXN")));
+    const previous = knownOrderStates.get(order.id);
+    if (previous && previous !== order.status && "Notification" in window && Notification.permission === "granted") {
+      new Notification("Actualización de tu envío " + (order.order_code || ""), { body: statusLabel(order.status) });
+    }
+    knownOrderStates.set(order.id, order.status);
+    list.append(card);
+  }
+}
+function renderLocations(locations) {
+  const select = $("branchSelect");
+  if (!select) return;
+  const previous = selectedLocationId;
+  select.replaceChildren();
+  for (const location of locations || []) {
+    const option = document.createElement("option");
+    option.value = location.id;
+    option.textContent = location.name || "Sucursal";
+    select.append(option);
+  }
+  if (!locations?.length) return;
+  selectedLocationId = locations.some((l) => l.id === previous) ? previous : locations[0].id;
+  select.value = selectedLocationId;
+  sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  select.disabled = locations.length < 2;
+}
+async function loadDashboard() {
+  const data = await call("dashboard");
+  $("merchantName").textContent = data.merchant || "tu negocio";
+  renderLocations(data.locations || []);
+  const orders = data.orders || [];
+  $("totalCount").textContent = orders.length;
+  $("activeCount").textContent = orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
+  $("doneCount").textContent = orders.filter((o) => o.status === "delivered").length;
+  renderOrders(orders);
+}
+function enter() {
+  $("loginView").hidden = true;
+  $("appView").hidden = false;
+  loadDashboard().catch((error) => {
+    showError("deliveryError", error);
+    if (/INVALID_SESSION|AUTH_REQUIRED|MERCHANT_ACCESS_REQUIRED/.test(error.message)) logout();
+  });
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    const task = sessionExpiresAt && sessionExpiresAt - Date.now() < 10 * 60 * 1000
+      ? refreshSession()
+      : Promise.resolve();
+    task.then(loadDashboard).catch((error) => showError("deliveryError", error));
+  }, 60000);
+}
+function logout() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+  sessionToken = "";
+  refreshToken = "";
+  sessionExpiresAt = 0;
+  selectedLocationId = "";
+  activeQuote = null;
+  knownOrderStates.clear();
+  sessionStorage.removeItem("sa_portal_session");
+  sessionStorage.removeItem("sa_portal_refresh");
+  sessionStorage.removeItem("sa_portal_expiry");
+  sessionStorage.removeItem("sa_portal_location");
+  $("appView").hidden = true;
+  $("loginView").hidden = false;
+}
+
+$("accessRequestForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = $("accessRequestForm");
+  const button = form.querySelector('button[type="submit"]');
+  $("accessRequestError").textContent = "";
+  $("accessRequestStatus").textContent = "";
+  const payload = {
+    business_name: $("businessName").value.trim(),
+    phone: $("businessPhone").value.trim(),
+    address: $("businessAddress").value.trim(),
+    business_type: $("businessType").value,
+  };
+  button.disabled = true;
+  button.textContent = "Enviando…";
+  try {
+    const result = await call("self_register", {...payload, pin: $("registerPin").value});
+    if (!result.access_token || !result.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(result);
+    form.reset();
+    enter();
+
+  } catch (error) {
+    $("accessRequestError").textContent = error.message === "REQUEST_ALREADY_PENDING"
+      ? "Ya existe una solicitud pendiente con ese teléfono."
+      : error.message === "REQUEST_ALREADY_APPROVED"
+        ? "Este teléfono ya tiene una solicitud aprobada. Contacta a SPEED ARROW para activar tu acceso."
+        : error.message;
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Enviar solicitud <span>→</span>';
+  }
+});
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("loginError").textContent = "";
+  const button = $("loginForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = await call("login", { phone: $("phone").value.trim(), pin: $("pin").value });
+    if (!data.access_token || !data.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(data);
+    enter();
+  } catch (error) {
+    showError("loginError", error);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("requestActivationBtn")?.addEventListener("click", async () => {
+  const button = $("requestActivationBtn");
+  const status = $("activationStatus");
+  const error = $("activationError");
+  status.textContent = "";
+  error.textContent = "";
+  button.disabled = true;
+  try {
+    const result = await call("request_activation_code");
+    status.textContent = result.message || "Solicitud de código procesada.";
+  } catch (err) {
+    error.textContent = err.message === "ALREADY_ACTIVATED"
+      ? "Esta cuenta ya fue activada. Inicia sesión con tu teléfono y PIN."
+      : err.message === "OTP_DELIVERY_UNAVAILABLE"
+        ? "El proveedor SMS no está disponible o no está configurado. No se pudo enviar el código."
+        : err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("activationForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = $("activationError");
+  error.textContent = "";
+  const pin = $("activationPin").value;
+  if (pin !== $("activationPinConfirm").value) {
+    error.textContent = "Los PIN no coinciden.";
+    return;
+  }
+  const button = $("activationForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await call("complete_activation", {
+      otp: $("activationOtp").value.trim(),
+      pin,
+    });
+    if (!result.access_token || !result.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(result);
+    $("activationForm").reset();
+    enter();
+  } catch (err) {
+    const messages = {
+      OTP_INVALID_OR_EXPIRED: "El código es incorrecto o venció. Solicita uno nuevo.",
+      PHONE_VERIFICATION_REQUIRED: "No se pudo confirmar el teléfono. Solicita un nuevo código.",
+      PORTAL_PROVISIONING_FAILED: "No se pudo habilitar Rice Box. Intenta de nuevo o contacta a SPEED ARROW.",
+      PIN_SETUP_FAILED_RETRY_ACTIVATION: "El acceso quedó verificado, pero no se pudo guardar el PIN. Solicita un nuevo código e inténtalo otra vez.",
+      ALREADY_ACTIVATED: "Esta cuenta ya fue activada. Inicia sesión con tu teléfono y PIN.",
+      ACTIVATION_RATE_LIMITED: "Por seguridad, solo se permite un SMS cada 60 segundos y hasta 5 solicitudes en 24 horas.",
+      PIN_SETUP_FAILED: "No se pudo guardar el PIN. El código fue verificado; solicita otro e inténtalo de nuevo.",
+    };
+    error.textContent = messages[err.message] || err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function syncBusinessPaymentAmount() {
+  const isBusiness = $("paymentMethod").value === "pay_at_business";
+  $("businessPaymentAmountWrap").hidden = !isBusiness;
+  $("businessPaymentAmount").required = isBusiness;
+  if (!isBusiness) $("businessPaymentAmount").value = "";
+}
+$("paymentMethod").addEventListener("change", syncBusinessPaymentAmount);
+syncBusinessPaymentAmount();
+
+$("quoteBtn").addEventListener("click", async () => {
+  activeQuote = null;
+  $("quoteBox").hidden = true;
+  $("deliveryError").textContent = "";
+  const button = $("quoteBtn");
+  button.disabled = true;
+  try {
+    const data = await call("quote", { destination_address: $("destination").value.trim() });
+    activeQuote = {
+      id: data.quote_id,
+      amount_cents: data.amount_cents,
+      currency: data.currency || "MXN",
+      distance_km: data.distance_km,
+      estimated_minutes: data.estimated_minutes,
+      expires_at: data.expires_at,
+    };
+    $("quoteAmount").textContent = money(activeQuote.amount_cents, activeQuote.currency);
+    $("quoteDetail").textContent = Number(activeQuote.distance_km).toFixed(1) + " km por ruta vial · " + activeQuote.estimated_minutes + " min estimados. Cotización válida hasta " + new Date(activeQuote.expires_at).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) + ".";
+    $("quoteBox").hidden = false;
+  } catch (error) {
+    showError("deliveryError", error);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("deliveryForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("deliveryError").textContent = "";
+  if (!activeQuote) { showError("deliveryError", "Primero calcula la cotización."); return; }
+  if (Date.now() >= new Date(activeQuote.expires_at).getTime()) {
+    activeQuote = null;
+    $("quoteBox").hidden = true;
+    showError("deliveryError", "La cotización venció. Calcula una nueva antes de confirmar.");
+    return;
+  }
+  const button = $("deliveryForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const paymentMethod = $("paymentMethod").value;
+    const businessAmount = Number($("businessPaymentAmount").value);
+    if (paymentMethod === "pay_at_business" && (!Number.isFinite(businessAmount) || businessAmount <= 0)) {
+      throw new Error("Indica cuánto pagará el cliente en el negocio.");
+    }
+    const sourceOrderId = "portal-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
+    const result = await call("create_order", {
+      quote_id: activeQuote.id,
+      source_order_id: sourceOrderId,
+      recipient_name: $("recipient").value.trim(),
+      recipient_phone: $("recipientPhone").value.trim(),
+      cargo_description: $("cargo").value.trim(),
+      payment_method: paymentMethod,
+      business_payment_amount_cents: paymentMethod === "pay_at_business" ? Math.round(businessAmount * 100) : null,
+      delivery_notes: $("deliveryNotes").value.trim(),
+    });
+    activeQuote = null;
+    $("quoteBox").hidden = true;
+    $("deliveryForm").reset();
+    $("deliveryError").textContent = "Solicitud registrada: " + (result.order_code || result.delivery_id);
+    await loadDashboard();
+  } catch (error) {
+    showError("deliveryError", error);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("refreshBtn").addEventListener("click", () => loadDashboard().catch((error) => showError("deliveryError", error)));
+$("logoutBtn").addEventListener("click", logout);
+$("branchSelect")?.addEventListener("change", async () => {
+  selectedLocationId = $("branchSelect").value;
+  sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  await loadDashboard().catch((error) => showError("deliveryError", error));
+});
+if ("Notification" in window && Notification.permission === "default") {
+  // Permission is requested only after a signed-in merchant explicitly opts in.
+  $("enableNotificationsBtn")?.addEventListener("click", () => Notification.requestPermission());
+}
+if (sessionToken) enter();

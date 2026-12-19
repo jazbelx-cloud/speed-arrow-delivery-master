@@ -34,6 +34,13 @@ jobs:
           test -s pedidos/portal.css
           grep -q "speed-arrow-merchant-portal" pedidos/portal.js
           grep -q "action: \"refresh\"" pedidos/portal.js
+          grep -q "request_activation_code" pedidos/portal.js
+          grep -q "complete_activation" pedidos/portal.js
+          grep -q "consume_rice_box_activation_sms_limit" supabase/functions/speed-arrow-merchant-portal/index.ts
+          grep -q "provision_rice_box_portal_admin" supabase/functions/speed-arrow-merchant-portal/index.ts
+          test -s supabase/migrations/20261219052000_provision_rice_box_portal_admin.sql
+          test -s supabase/migrations/20261219060000_rate_limit_rice_box_portal_activation_sms.sql
+          ! grep -R -E "service_role|sb_secret_" pedidos/
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:

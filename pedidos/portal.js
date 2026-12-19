@@ -86,7 +86,13 @@ function renderOrders(orders) {
     head.append(safeText("span", "order-status", statusLabel(order.status)));
     card.append(head);
     const address = order.delivery_address?.label || order.delivery_address?.formatted_address || "Destino registrado";
-    card.append(safeText("p", "order-address", address));\n    const paymentMethod = order.source_order_snapshot?.payment_method;\n    if (paymentMethod) card.append(safeText("small", "order-payment", paymentMethod === "card_delivery_fee" ? "Pago con tarjeta: solo envío" : "Pago en negocio"));\n    const notes = order.source_order_snapshot?.delivery_notes;\n    if (notes) card.append(safeText("p", "order-notes", "Notas: " + notes));
+    card.append(safeText("p", "order-address", address));
+    const paymentMethod = order.source_order_snapshot?.payment_method;
+    if (paymentMethod) card.append(safeText("small", "order-payment", paymentMethod === "card_delivery_fee" ? "Pago con tarjeta: solo envío" : "Pago en negocio"));
+    const businessAmountCents = Number(order.source_order_snapshot?.business_payment_amount_cents || 0);
+    if (paymentMethod === "pay_at_business" && businessAmountCents > 0) card.append(safeText("strong", "order-payment-amount", "A cobrar en negocio: " + money(businessAmountCents, "MXN")));
+    const notes = order.source_order_snapshot?.delivery_notes;
+    if (notes) card.append(safeText("p", "order-notes", "Notas: " + notes));
     if (order.rider_name) {
       card.append(safeText("p", "order-rider", "Repartidor: " + order.rider_name));
     } else if (!["delivered", "cancelled"].includes(order.status)) {
@@ -281,6 +287,15 @@ function syncBusinessPaymentAmount() {
 $("paymentMethod").addEventListener("change", syncBusinessPaymentAmount);
 syncBusinessPaymentAmount();
 
+function syncBusinessPaymentAmount() {
+  const isBusiness = $("paymentMethod").value === "pay_at_business";
+  $("businessPaymentAmountWrap").hidden = !isBusiness;
+  $("businessPaymentAmount").required = isBusiness;
+  if (!isBusiness) $("businessPaymentAmount").value = "";
+}
+$("paymentMethod").addEventListener("change", syncBusinessPaymentAmount);
+syncBusinessPaymentAmount();
+
 $("quoteBtn").addEventListener("click", async () => {
   activeQuote = null;
   $("quoteBox").hidden = true;
@@ -324,13 +339,21 @@ $("deliveryForm").addEventListener("submit", async (event) => {
     if (paymentMethod === "pay_at_business" && (!Number.isFinite(businessAmount) || businessAmount <= 0)) {
       throw new Error("Indica cuánto pagará el cliente en el negocio.");
     }
+    const paymentMethod = $("paymentMethod").value;
+    const businessAmount = Number($("businessPaymentAmount").value);
+    if (paymentMethod === "pay_at_business" && (!Number.isFinite(businessAmount) || businessAmount <= 0)) {
+      throw new Error("Indica cuánto pagará el cliente en el negocio.");
+    }
     const sourceOrderId = "portal-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
     const result = await call("create_order", {
       quote_id: activeQuote.id,
       source_order_id: sourceOrderId,
       recipient_name: $("recipient").value.trim(),
       recipient_phone: $("recipientPhone").value.trim(),
-      cargo_description: $("cargo").value.trim(),\n      payment_method: $("paymentMethod").value,\n      delivery_notes: $("deliveryNotes").value.trim(),
+      cargo_description: $("cargo").value.trim(),
+      payment_method: paymentMethod,
+      business_payment_amount_cents: paymentMethod === "pay_at_business" ? Math.round(businessAmount * 100) : null,
+      delivery_notes: $("deliveryNotes").value.trim(),
     });
     activeQuote = null;
     $("quoteBox").hidden = true;

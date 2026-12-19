@@ -534,7 +534,7 @@ Deno.serve(async (req: Request) => {
       const recipientName = text(body.recipient_name, 120);
       const recipientPhone = text(body.recipient_phone, 40);
       const cargoDescription = text(body.cargo_description, 300);\n      const paymentMethod = text(body.payment_method, 40) || "pay_at_business";\n      const deliveryNotes = text(body.delivery_notes, 500).trim();
-      if (!isUuid(quoteId) || !sourceOrderId || !recipientName || !recipientPhone || !["pay_at_business", "card_delivery_fee"].includes(paymentMethod) || deliveryNotes.length > 500) {
+      if (!isUuid(quoteId) || !sourceOrderId || !recipientName || !recipientPhone || !["pay_at_business", "card_delivery_fee"].includes(paymentMethod) || deliveryNotes.length > 500 || (paymentMethod === "pay_at_business" && (!Number.isSafeInteger(businessPaymentAmountCents) || businessPaymentAmountCents <= 0 || businessPaymentAmountCents > 99999999)) || (paymentMethod === "card_delivery_fee" && businessPaymentAmountCents != null)) {
         return json({ error: "ORDER_FIELDS_REQUIRED" }, 400, origin);
       }
 
@@ -574,6 +574,10 @@ Deno.serve(async (req: Request) => {
           recipient_phone: recipientPhone,
           cargo_description: cargoDescription || "Paquete",
           fragile: false,
+          payment_method: paymentMethod,
+          payment_scope: "delivery_fee_only",
+          business_payment_amount_cents: paymentMethod === "pay_at_business" ? businessPaymentAmountCents : null,
+          delivery_notes: deliveryNotes,
         },
       });
 

@@ -30,7 +30,7 @@ function updateAdminAccessButton(){
  else{button.textContent="Configurar acceso";button.title="Configurar la conexión Supabase en este dispositivo";button.dataset.state="setup";}
 }
 function render(){
- const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d);
+ const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d)+remoteAdminNotifications.filter(x=>!x.read_at).length;
  const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",support:"Centro de soporte",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,support:supportView,riderInbox:riderInbox,sync:syncView,settings:settings};
@@ -48,7 +48,7 @@ async function refreshAdminNotifications(options={}) {
   const rows=await response.json().catch(()=>[]);
   if(!response.ok)throw new Error(rows?.message||rows?.hint||"No se pudieron consultar las notificaciones.");
   remoteAdminNotifications=Array.isArray(rows)?rows:[];
-  if(currentView==="notifications")render();
+  const badge=document.querySelector("#notificationCount");if(badge)badge.textContent=unreadNotificationCount(db())+remoteAdminNotifications.filter(x=>!x.read_at).length;if(currentView==="notifications")render();
  } catch(error){if(!options.silent)toast("No se pudieron actualizar las notificaciones: "+(error.message||error));}
 }
 async function enableAdminPush(){

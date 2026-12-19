@@ -286,6 +286,10 @@ Deno.serve(async (req: Request) => {
     if (installationError || !installation) return json({ error: "ACTIVATION_UNAVAILABLE" }, 503, origin);
     if (installation.status === "active") return json({ error: "ALREADY_ACTIVATED" }, 409, origin);
 
+    const { data: smsAllowed, error: rateLimitError } = await db.rpc("consume_rice_box_activation_sms_limit");
+    if (rateLimitError) return json({ error: "ACTIVATION_UNAVAILABLE" }, 503, origin);
+    if (!smsAllowed) return json({ error: "ACTIVATION_RATE_LIMITED" }, 429, origin);
+
     const otpResponse = await fetch(`${supabaseUrl}/auth/v1/otp`, {
       method: "POST",
       headers: { apikey: anonKey, "Content-Type": "application/json" },
@@ -334,18 +338,18 @@ Deno.serve(async (req: Request) => {
       return json({ error: "PHONE_VERIFICATION_REQUIRED" }, 403, origin);
     }
 
+    const { error: passwordError } = await db.auth.admin.updateUserById(verified.user.id, {
+      password: pin,
+    });
+    if (passwordError) {
+      return json({ error: "PIN_SETUP_FAILED" }, 503, origin);
+    }
+
     const { error: provisioningError } = await db.rpc("provision_rice_box_portal_admin", {
       p_user_id: verified.user.id,
     });
     if (provisioningError) {
       return json({ error: "PORTAL_PROVISIONING_FAILED" }, 409, origin);
-    }
-
-    const { error: passwordError } = await db.auth.admin.updateUserById(verified.user.id, {
-      password: pin,
-    });
-    if (passwordError) {
-      return json({ error: "PIN_SETUP_FAILED_RETRY_ACTIVATION" }, 503, origin);
     }
 
     return json({

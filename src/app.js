@@ -714,7 +714,9 @@ function handleAction(a){
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
  case "admin-refresh":refreshAdminRiders();break;
-  case "admin-notifications-refresh":refreshAdminNotifications();break;\n  case "admin-enable-push":enableAdminPush();break;\n  case "admin-notification-read":markAdminNotificationRead(id);break;
+  case "admin-notifications-refresh":refreshAdminNotifications();break;
+  case "admin-enable-push":enableAdminPush();break;
+  case "admin-notification-read":markAdminNotificationRead(id);break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
  case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;

@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 const allowedOrigin = (origin: string | null) => {
   if (!origin) return "https://pedidos.ofertzone.com";
   if (origin === "https://pedidos.ofertzone.com") return origin;
-  if (/^https:\/\/speed-arrow-pedidos-[a-z0-9-]+-jazbelx-cloud-admins-projects\.vercel\.app$/.test(origin)) return origin;
+  if (/^https:\/\/speed-arrow-pedidos(?:-[a-z0-9-]+)?-jazbelxlabs-1688\.vercel\.app$/.test(origin)) return origin;
   return "https://pedidos.ofertzone.com";
 };
 

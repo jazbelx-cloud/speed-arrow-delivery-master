@@ -2,14 +2,39 @@
 const API = "https://vznwhugakgeqxruhjldn.supabase.co/functions/v1/speed-arrow-merchant-portal";
 const $ = (id) => document.getElementById(id);
 let sessionToken = sessionStorage.getItem("sa_portal_session") || "";
+let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
+let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
 let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
 let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
 
-async function call(action, payload = {}) {
+async function refreshSession() {
+  if (!refreshToken) throw new Error("La sesión venció. Inicia sesión nuevamente.");
+  const response = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ action: "refresh", refresh_token: refreshToken }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) {
+    logout();
+    throw new Error("La sesión venció. Inicia sesión nuevamente.");
+  }
+  saveSession(data);
+}
+function saveSession(data) {
+  sessionToken = data.access_token;
+  refreshToken = data.refresh_token;
+  sessionExpiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000;
+  sessionStorage.setItem("sa_portal_session", sessionToken);
+  sessionStorage.setItem("sa_portal_refresh", refreshToken);
+  sessionStorage.setItem("sa_portal_expiry", String(sessionExpiresAt));
+}
+async function call(action, payload = {}, retried = false) {
   const headers = { "Content-Type": "application/json" };
-  if (action !== "login" && sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  if (action !== "login" && action !== "refresh" && sessionToken) headers.Authorization = "Bearer " + sessionToken;
   const response = await fetch(API, {
     method: "POST",
     headers,
@@ -17,13 +42,16 @@ async function call(action, payload = {}) {
     body: JSON.stringify({ action, ...(action === "dashboard" && selectedLocationId ? { location_id: selectedLocationId } : {}), ...payload }),
   });
   const data = await response.json().catch(() => ({ error: "Respuesta inválida del servidor" }));
+  if (response.status === 401 && action !== "login" && action !== "refresh" && !retried && refreshToken) {
+    await refreshSession();
+    return call(action, payload, true);
+  }
   if (!response.ok) {
     if (response.status === 401 && action !== "login") logout();
     throw new Error(data.error || "No fue posible completar la solicitud");
   }
   return data;
 }
-
 function money(cents, currency = "MXN") {
   return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(Number(cents || 0) / 100);
 }
@@ -116,7 +144,13 @@ function enter() {
     if (/INVALID_SESSION|AUTH_REQUIRED|MERCHANT_ACCESS_REQUIRED/.test(error.message)) logout();
   });
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(() => loadDashboard().catch((error) => showError("deliveryError", error)), 20000);
+  refreshTimer = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    const task = sessionExpiresAt && sessionExpiresAt - Date.now() < 10 * 60 * 1000
+      ? refreshSession()
+      : Promise.resolve();
+    task.then(loadDashboard).catch((error) => showError("deliveryError", error));
+  }, 60000);
 }
 function logout() {
   if (refreshTimer) clearInterval(refreshTimer);
@@ -124,6 +158,8 @@ function logout() {
   sessionToken = "";
   activeQuote = null;
   sessionStorage.removeItem("sa_portal_session");
+  sessionStorage.removeItem("sa_portal_refresh");
+  sessionStorage.removeItem("sa_portal_expiry");
   sessionStorage.removeItem("sa_portal_location");
   $("appView").hidden = true;
   $("loginView").hidden = false;
@@ -135,9 +171,8 @@ $("loginForm").addEventListener("submit", async (event) => {
   button.disabled = true;
   try {
     const data = await call("login", { phone: $("phone").value.trim(), pin: $("pin").value });
-    sessionToken = data.access_token;
-    if (!sessionToken) throw new Error("No se recibió una sesión válida.");
-    sessionStorage.setItem("sa_portal_session", sessionToken);
+    if (!data.access_token || !data.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(data);
     enter();
   } catch (error) {
     showError("loginError", error);

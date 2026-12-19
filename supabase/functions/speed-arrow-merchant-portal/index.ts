@@ -292,51 +292,6 @@ Deno.serve(async (req: Request) => {
     }, 200, origin);
   }
 
-  if (action === "setup_send_code") {
-    const phone = text(body.phone, 32).replace(/\s+/g, "");
-    if (phone !== "+526441883752") return json({ error: "SETUP_NOT_ALLOWED" }, 403, origin);
-    const sendResponse = await fetch(`${supabaseUrl}/auth/v1/otp`, { method: "POST", headers: { apikey: anonKey, "Content-Type": "application/json" }, body: JSON.stringify({ phone, create_user: true }) });
-    const sendData = await sendResponse.json().catch(() => null);
-    if (!sendResponse.ok) return json({ error: sendData?.msg || sendData?.message || sendData?.error_description || "SMS_PROVIDER_UNAVAILABLE" }, sendResponse.status === 429 ? 429 : 503, origin);
-    return json({ sent: true, destination: "+52 ****** 3752" }, 200, origin);
-  }
-
-  if (action === "setup_complete") {
-    const phone = text(body.phone, 32).replace(/\s+/g, "");
-    const token = text(body.code, 12);
-    const pin = text(body.pin, 12);
-    if (phone !== "+526441883752") return json({ error: "SETUP_NOT_ALLOWED" }, 403, origin);
-    if (!/^\d{6}$/.test(token) || !/^\d{8,12}$/.test(pin)) return json({ error: "INVALID_SETUP_INPUT" }, 400, origin);
-    const verifyResponse = await fetch(`${supabaseUrl}/auth/v1/verify`, { method: "POST", headers: { apikey: anonKey, "Content-Type": "application/json" }, body: JSON.stringify({ phone, token, type: "sms" }) });
-    const verified = await verifyResponse.json().catch(() => null);
-    if (!verifyResponse.ok || !verified?.access_token || !verified?.user?.id || verified.user.phone !== phone) return json({ error: "INVALID_OR_EXPIRED_CODE" }, 401, origin);
-    const setupUser = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${verified.access_token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
-    const { error: passwordError } = await setupUser.auth.updateUser({ password: pin });
-    if (passwordError) return json({ error: "PIN_SETUP_FAILED" }, 400, origin);
-    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const installationId = "e2c9b8bd-63ea-4f33-8801-003897dd3ee3";
-    const { data: installation, error: installationError } = await db.from("integration_installations").select("id,merchant_id,merchants!inner(merchant_org_id)").eq("id", installationId).maybeSingle();
-    if (installationError || !installation || !installation.merchants?.merchant_org_id) return json({ error: "MERCHANT_SETUP_NOT_FOUND" }, 503, origin);
-    const orgId = installation.merchants.merchant_org_id;
-    const { data: existingMembership, error: membershipLookupError } = await db.from("organization_memberships").select("id,role,status").eq("organization_id", orgId).eq("user_id", verified.user.id).maybeSingle();
-    if (membershipLookupError) return json({ error: "MEMBERSHIP_LOOKUP_FAILED" }, 503, origin);
-    if (!existingMembership) {
-      const { error } = await db.from("organization_memberships").insert({ organization_id: orgId, user_id: verified.user.id, role: "merchant_admin", status: "active" });
-      if (error) return json({ error: "MEMBERSHIP_SETUP_FAILED" }, 503, origin);
-    } else if (existingMembership.status !== "active" || existingMembership.role !== "merchant_admin") {
-      const { error } = await db.from("organization_memberships").update({ role: "merchant_admin", status: "active" }).eq("id", existingMembership.id);
-      if (error) return json({ error: "MEMBERSHIP_SETUP_FAILED" }, 503, origin);
-    }
-    const { error: approvalError } = await db.rpc("approve_integration_onboarding", { p_merchant_id: installation.merchant_id, p_installation_id: installationId });
-    if (approvalError) return json({ error: "INSTALLATION_ACTIVATION_FAILED" }, 503, origin);
-    const { data: existingCredential, error: credentialLookupError } = await db.from("integration_credentials").select("id").eq("installation_id", installationId).eq("status", "active").limit(1).maybeSingle();
-    if (credentialLookupError) return json({ error: "CREDENTIAL_LOOKUP_FAILED" }, 503, origin);
-    if (!existingCredential) {
-      const { error } = await db.rpc("issue_integration_credential", { p_installation_id: installationId, p_scopes: ["deliveries:quote", "deliveries:create", "deliveries:read"] });
-      if (error) return json({ error: "CREDENTIAL_ISSUANCE_FAILED" }, 503, origin);
-    }
-    return json({ setup_complete: true, access_token: verified.access_token, refresh_token: verified.refresh_token, expires_in: verified.expires_in, token_type: verified.token_type, user: { id: verified.user.id, phone: verified.user.phone } }, 200, origin);
-  }
   if (action === "login") {
     const rawPhone = text(body.phone, 32);
     const pin = text(body.pin, 128);

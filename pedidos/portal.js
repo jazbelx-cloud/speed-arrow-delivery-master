@@ -39,7 +39,7 @@ async function call(action, payload = {}, retried = false) {
     method: "POST",
     headers,
     cache: "no-store",
-    body: JSON.stringify({ action, ...(action === "dashboard" && selectedLocationId ? { location_id: selectedLocationId } : {}), ...payload }),
+    body: JSON.stringify({ action, ...( ["dashboard", "quote", "create_order"].includes(action) && selectedLocationId ? { location_id: selectedLocationId } : {}), ...payload }),
   });
   const data = await response.json().catch(() => ({ error: "Respuesta inválida del servidor" }));
   if (response.status === 401 && action !== "login" && action !== "refresh" && !retried && refreshToken) {

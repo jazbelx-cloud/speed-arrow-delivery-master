@@ -145,7 +145,14 @@ function renderPickupAddress() {
       : "No hay sucursales activas disponibles para esta cuenta.";
     return;
   }
-  const address = location.address ?? location.pickup_address ?? location.address_data ?? null;
+
+  let address = location.address ?? location.pickup_address ?? location.address_data ?? null;
+  if (typeof address === "string") {
+    const raw = address.trim();
+    if (raw.startsWith("{") || raw.startsWith("[")) {
+      try { address = JSON.parse(raw); } catch { /* conservar la dirección como texto */ }
+    }
+  }
   const values = typeof address === "string" ? [address] : [
     address?.formatted, address?.formatted_address, address?.label, address?.address_line,
     address?.street, address?.number, address?.neighborhood, address?.colony,

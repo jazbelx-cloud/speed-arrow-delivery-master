@@ -212,7 +212,8 @@ $("loginForm").addEventListener("submit", async (event) => {
   const button = $("loginForm").querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    const data = await call("login", { phone: $("phone").value.trim(), password: $("pin").value });
+    const identity = $("phone").value.trim();
+    const data = await call("login", { ...(identity.includes("@") ? { email: identity.toLowerCase() } : { phone: identity }), password: $("pin").value });
     if (!data.access_token || !data.refresh_token) throw new Error("No se recibió una sesión válida.");
     saveSession(data);
     enter();

@@ -6,6 +6,7 @@ let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
 let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
 let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
 let activeLocations = [];
+let activeLocations = [];
 let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
@@ -370,6 +371,7 @@ $("logoutBtn").addEventListener("click", logout);
 $("branchSelect")?.addEventListener("change", async () => {
   selectedLocationId = $("branchSelect").value;
   sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  renderPickupAddress();
   renderPickupAddress();
   await loadDashboard().catch((error) => showError("deliveryError", error));
 });

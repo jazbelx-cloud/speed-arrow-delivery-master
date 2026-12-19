@@ -156,7 +156,11 @@ function logout() {
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = null;
   sessionToken = "";
+  refreshToken = "";
+  sessionExpiresAt = 0;
+  selectedLocationId = "";
   activeQuote = null;
+  knownOrderStates.clear();
   sessionStorage.removeItem("sa_portal_session");
   sessionStorage.removeItem("sa_portal_refresh");
   sessionStorage.removeItem("sa_portal_expiry");

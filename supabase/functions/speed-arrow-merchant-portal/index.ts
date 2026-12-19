@@ -1,10 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const allowedOrigin = (origin: string | null) => {
-  if (!origin) return "https://ofertzone.com";
-  if (origin === "https://ofertzone.com" || origin === "https://zoneofertas.vercel.app") return origin;
-  if (/^https:\/\/(?:ofertzone-[a-z0-9-]+|ofertzone-git-[a-z0-9-]+)-hikarifoods-projects\.vercel\.app$/.test(origin)) return origin;
-  return "https://ofertzone.com";
+  if (!origin) return "https://pedidos.ofertzone.com";
+  if (origin === "https://pedidos.ofertzone.com") return origin;
+  if (/^https:\/\/speed-arrow-pedidos-[a-z0-9-]+-jazbelx-cloud-admins-projects\.vercel\.app$/.test(origin)) return origin;
+  return "https://pedidos.ofertzone.com";
 };
 
 const json = (body: unknown, status = 200, origin: string | null = null) =>
@@ -262,6 +262,42 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: "SERVICE_UNAVAILABLE" }, 503, origin);
 
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid");
+  } catch {
+    return json({ error: "INVALID_JSON_OBJECT" }, 400, origin);
+  }
+
+  const action = text(body.action, 40);
+  if (action === "login") {
+    const rawPhone = text(body.phone, 32);
+    const pin = text(body.pin, 128);
+    const digits = rawPhone.replace(/[^0-9]/g, "");
+    const phone = rawPhone.startsWith("+") ? `+${digits}` : `+52${digits}`;
+    if (digits.length < 10 || digits.length > 15 || pin.length < 6) {
+      return json({ error: "INVALID_LOGIN" }, 401, origin);
+    }
+
+    const loginResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, password: pin }),
+    });
+    const loginData = await loginResponse.json().catch(() => null);
+    if (!loginResponse.ok || !loginData?.access_token || !loginData?.user?.id) {
+      return json({ error: "INVALID_LOGIN" }, 401, origin);
+    }
+    return json({
+      access_token: loginData.access_token,
+      refresh_token: loginData.refresh_token,
+      expires_in: loginData.expires_in,
+      token_type: loginData.token_type,
+      user: { id: loginData.user.id, phone: loginData.user.phone },
+    }, 200, origin);
+  }
+
   const authorization = req.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) return json({ error: "AUTH_REQUIRED" }, 401, origin);
 
@@ -275,14 +311,6 @@ Deno.serve(async (req: Request) => {
   const db = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid");
-  } catch {
-    return json({ error: "INVALID_JSON_OBJECT" }, 400, origin);
-  }
 
   try {
     const action = text(body.action, 40);

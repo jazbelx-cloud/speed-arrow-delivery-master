@@ -168,6 +168,37 @@ function logout() {
   $("appView").hidden = true;
   $("loginView").hidden = false;
 }
+
+$("accessRequestForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = $("accessRequestForm");
+  const button = form.querySelector('button[type="submit"]');
+  $("accessRequestError").textContent = "";
+  $("accessRequestStatus").textContent = "";
+  const payload = {
+    business_name: $("businessName").value.trim(),
+    phone: $("businessPhone").value.trim(),
+    address: $("businessAddress").value.trim(),
+    business_type: $("businessType").value,
+  };
+  button.disabled = true;
+  button.textContent = "Enviando…";
+  try {
+    const result = await call("request_access", payload);
+    form.reset();
+    $("accessRequestStatus").textContent = result.message || "Solicitud recibida. SPEED ARROW revisará tus datos.";
+  } catch (error) {
+    $("accessRequestError").textContent = error.message === "REQUEST_ALREADY_PENDING"
+      ? "Ya existe una solicitud pendiente con ese teléfono."
+      : error.message === "REQUEST_ALREADY_APPROVED"
+        ? "Este teléfono ya tiene una solicitud aprobada. Contacta a SPEED ARROW para activar tu acceso."
+        : error.message;
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Enviar solicitud <span>→</span>';
+  }
+});
+
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("loginError").textContent = "";

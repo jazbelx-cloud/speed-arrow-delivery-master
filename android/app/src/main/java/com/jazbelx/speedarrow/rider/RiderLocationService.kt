@@ -11,6 +11,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -22,6 +24,34 @@ class RiderLocationService : Service(), LocationListener {
     private lateinit var queue: RiderLocationQueue
     private val worker = Executors.newSingleThreadExecutor()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val heartbeatHandler = Handler(Looper.getMainLooper())
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (!hasLocationPermission()) return
+            try {
+                val now = System.currentTimeMillis()
+                val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                val fresh = providers.mapNotNull { provider ->
+                    try { locationManager.getLastKnownLocation(provider) } catch (_: Exception) { null }
+                }.filter { it.time > 0L && now >= it.time && now - it.time <= MAX_HEARTBEAT_FIX_AGE_MS && it.accuracy <= 1000f }
+                    .maxByOrNull { it.time }
+                if (fresh != null) {
+                    queue.add(locationSample(fresh))
+                    worker.execute { flushQueue() }
+                } else {
+                    // Ask Android for a new fix; never refresh server presence with stale coordinates.
+                    for (provider in providers) {
+                        try { locationManager.requestSingleUpdate(provider, this@RiderLocationService, Looper.getMainLooper()) }
+                        catch (_: Exception) {}
+                    }
+                }
+            } catch (_: SecurityException) {
+                // Permission was revoked while the service was running.
+            } finally {
+                heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -57,6 +87,7 @@ class RiderLocationService : Service(), LocationListener {
             locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 0f, this)
             watchNetwork()
             worker.execute { flushQueue() }
+            heartbeatHandler.postDelayed(heartbeat, HEARTBEAT_INTERVAL_MS)
         } catch (_: SecurityException) {
             stopSelf()
         } catch (_: Exception) {
@@ -65,17 +96,17 @@ class RiderLocationService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val sample = JSONObject()
-            .put("latitude", location.latitude)
-            .put("longitude", location.longitude)
-            .put("accuracyMeters", location.accuracy.toDouble())
-            .put("headingDegrees", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
-            .put("speedMetersPerSecond", if (location.hasSpeed()) location.speed.toDouble() else JSONObject.NULL)
-
         // Persist first; a temporary network/API failure must not discard this sample.
-        queue.add(sample)
+        queue.add(locationSample(location))
         worker.execute { flushQueue() }
     }
+
+    private fun locationSample(location: Location): JSONObject = JSONObject()
+        .put("latitude", location.latitude)
+        .put("longitude", location.longitude)
+        .put("accuracyMeters", location.accuracy.toDouble())
+        .put("headingDegrees", if (location.hasBearing()) location.bearing.toDouble() else JSONObject.NULL)
+        .put("speedMetersPerSecond", if (location.hasSpeed()) location.speed.toDouble() else JSONObject.NULL)
 
     private fun flushQueue() {
         while (true) {
@@ -137,6 +168,7 @@ class RiderLocationService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        heartbeatHandler.removeCallbacks(heartbeat)
         if (::locationManager.isInitialized) {
             try { locationManager.removeUpdates(this) } catch (_: Exception) {}
         }
@@ -149,5 +181,7 @@ class RiderLocationService : Service(), LocationListener {
 
     private companion object {
         const val MAX_LOCATION_AGE_MS = 120_000L
+        const val MAX_HEARTBEAT_FIX_AGE_MS = 90_000L
+        const val HEARTBEAT_INTERVAL_MS = 60_000L
     }
 }

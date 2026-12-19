@@ -190,9 +190,12 @@ $("accessRequestForm")?.addEventListener("submit", async (event) => {
   button.disabled = true;
   button.textContent = "Enviando…";
   try {
-    const result = await call("request_access", payload);
+    const result = await call("self_register", {...payload, pin: $("registerPin").value});
+    if (!result.access_token || !result.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(result);
     form.reset();
-    $("accessRequestStatus").textContent = result.message || "Solicitud recibida. SPEED ARROW revisará tus datos.";
+    enter();
+
   } catch (error) {
     $("accessRequestError").textContent = error.message === "REQUEST_ALREADY_PENDING"
       ? "Ya existe una solicitud pendiente con ese teléfono."

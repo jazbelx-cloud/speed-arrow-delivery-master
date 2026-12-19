@@ -38,5 +38,5 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Check Edge Function formatting and syntax
-        run: deno fmt --check supabase/functions/speed-arrow-merchant-portal/index.ts
+      - name: Lint Edge Function syntax and source
+        run: deno lint supabase/functions/speed-arrow-merchant-portal/index.ts

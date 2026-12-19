@@ -135,34 +135,33 @@ function deliveriesView(){return '<div class="page-heading"><small>OPERACIÓN</s
 function activeDeliveriesMarkup(){if(!activeDeliveries.length)return '<div class="empty-state">No tienes entregas activas asignadas.</div>';return activeDeliveries.map(o=>{const goingToDrop=['picked_up','in_transit','at_delivery'].includes(o.status);const dest=goingToDrop?o.delivery_address:o.pickup_address;const label=goingToDrop?'Ir a entregar':'Ir a recoger';const lat=dest?.latitude??dest?.lat,lng=dest?.longitude??dest?.lng;const q=Number.isFinite(Number(lat))&&Number.isFinite(Number(lng))?Number(lat)+','+Number(lng):addressText(dest);const mode=profileVehicle?.vehicle_type==='bicycle'?'bicycling':'driving';const url='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(q)+'&travelmode='+mode;const customerPay=o.customer_payment||o.source_order_snapshot?.customer_payment||{};const pickup=o.pickup_payment||o.source_order_snapshot?.pickup_payment||{};const expectedPay=Number(o.expected_compensation?.total_rider_pay_cents||0);const dueCents=Number(customerPay.amount_due_cents||0);const isCash=String(customerPay.method||'').toLowerCase()==='cash'&&customerPay.collect_at_delivery!==false;const finalLabel=dueCents>0&&isCash?'Cobrar '+money(dueCents)+' y finalizar entrega':'Confirmar entrega y finalizar';const steps={assigned:['accepted','Iniciar ruta al comercio'],accepted:['at_pickup','Confirmar llegada al comercio'],at_pickup:['picked_up','Confirmar pedido recogido'],picked_up:['in_transit','Iniciar ruta al cliente'],in_transit:['at_delivery','Confirmar llegada al cliente'],at_delivery:['delivered',finalLabel]};const step=steps[o.status];return '<article class="offer-card active-delivery-card" data-delivery-card="'+esc(o.id)+'"><div class="offer-head"><b>'+esc(o.merchant_name||'Comercio')+' · '+esc(o.order_code||o.id)+'</b><span class="status-chip on">'+esc(o.status||'ASIGNADO')+'</span></div><p><b>Recoger en '+esc(o.pickup_name||o.merchant_name||'comercio')+'</b><br>'+esc(addressText(o.pickup_address))+'</p><p><b>Entregar en</b><br>'+esc(addressText(o.delivery_address))+'</p><p><b>Cliente</b><br>'+esc(o.recipient_name||'—')+' · '+esc(o.recipient_phone||'—')+'</p>'+paymentDetailsMarkup(o)+(o.expected_compensation?.eligible===true?'<p><b>Tu ganancia estimada:</b> <strong>'+money(expectedPay)+'</strong></p>':'<p><b>Tu ganancia:</b> En cálculo; consulta operaciones si no aparece antes de iniciar.</p>')+'<p><b>Ruta Mapbox</b><br>'+(o.route_metric?esc((Number(o.route_metric.distance_meters)/1000).toFixed(2)+' km · '+Math.max(1,Math.round(Number(o.route_metric.duration_seconds)/60))+' min'):'Calculando ruta…')+'</p><a class="btn" href="'+esc(url)+'" target="_blank" rel="noopener">'+label+' en Google Maps</a>'+(step&&step[0]==="picked_up"&&isCash&&pickup.required===true&&pickup.status!=="confirmed"?'<button class="btn" data-confirm-pickup-payment="'+esc(o.id)+'">Confirmar que pagué '+money(Number(pickup.amount_due_cents||0))+' al restaurante</button>':step?'<button class="btn" data-advance-order="'+esc(o.id)+'" data-next-status="'+step[0]+'" data-collection-cents="'+(step[0]==='delivered'?dueCents:0)+'">'+step[1]+'</button>':'')+'</article>';}).join('')}
 function offersMarkup(){if(!pendingOffers.length)return '<div class="empty-state"><span>▣</span><b>No hay pedidos pendientes</b><p>Cuando operaciones te asigne una entrega, aparecerá aquí.</p></div>';return pendingOffers.map(o=>{const order=o.order||{},metric=order.route_metric||null,comp=order.expected_compensation||o.candidate_snapshot?.expected_compensation||null;const distance=metric&&Number.isFinite(Number(metric.distance_meters))?(Number(metric.distance_meters)/1000).toFixed(2)+' km':null;const duration=metric&&Number.isFinite(Number(metric.duration_seconds))?Math.max(1,Math.round(Number(metric.duration_seconds)/60))+' min':null;const payout=comp?.eligible===true&&Number.isFinite(Number(comp.total_rider_pay_cents))?money(comp.total_rider_pay_cents):null;return '<article class="offer-card" data-offer-card="'+esc(o.offer_id)+'"><div class="offer-head"><b>'+esc(order.merchant_name||'Comercio')+' · '+esc(order.order_code||order.source_order_snapshot?.source_order_reference||o.order_id)+'</b><span class="status-chip on">NUEVA SOLICITUD</span></div><p><b>Recoger en '+esc(order.merchant_name||'comercio')+'</b><br>'+esc(addressText(order.pickup_address))+'</p><p><b>Entregar</b><br>'+esc(addressText(order.delivery_address))+'</p><div class="offer-route-summary"><p><b>Distancia de ruta:</b> '+(distance?esc(distance):'Pendiente de ruta validada')+(duration?' · '+esc(duration):'')+'</p><p><b>Pago estimado al repartidor:</b> '+(payout?'<strong>'+esc(payout)+'</strong>':'Aún no disponible; se mostrará cuando operaciones valide la ruta y el cálculo.')+'</p></div>'+paymentDetailsMarkup(order)+'<small>Expira: '+esc(new Date(o.expires_at).toLocaleString("es-MX"))+'</small><div class="offer-actions"><button data-response="accept" data-offer="'+esc(o.offer_id)+'">Aceptar pedido</button><button data-response="reject" data-offer="'+esc(o.offer_id)+'">Rechazar</button></div></article>'}).join("")}
 function paymentDetailsMarkup(order){
- const p=order?.customer_payment||order?.payment_details||order?.payment||{};
- const pickup=order?.pickup_payment||order?.source_order_snapshot?.pickup_payment||{};
- const method=String(p.method||p.payment_method||order?.payment_method||"").toLowerCase();
- const due=Number(p.amount_due_cents??p.amount_due??order?.amount_due_cents??0);
- const currency=String(p.currency||order?.currency||order?.price_currency||"MXN");
- const methodLabel=({cash:"Efectivo",card:"Tarjeta",online:"Pagado en línea",wallet:"Bono Market"})[method]||p.method_label||p.payment_method_label||"Por confirmar";
- const payAt=String(p.pay_at||p.collection_point||order?.payment_collection||"");
- const merchantDue=Number(p.merchant_amount_due_cents??p.amount_to_pay_merchant_cents??order?.merchant_amount_due_cents??0);
- const pickupRequired=pickup.required===true;
- const pickupAmount=Number(pickup.amount_due_cents??0);
+ const snapshot=order?.source_order_snapshot||{};
+ const rawPayment=order?.customer_payment||order?.payment_details||order?.payment||{};
+ const p={...rawPayment,method:rawPayment.method||rawPayment.payment_method||snapshot.payment_method||snapshot.customer_payment_method||"",amount_due_cents:rawPayment.amount_due_cents??snapshot.customer_payment?.amount_due_cents??snapshot.customer_amount_due_cents??snapshot.amount_due_cents??null,currency:rawPayment.currency||snapshot.currency||order?.price_currency||"MXN",pay_at:rawPayment.pay_at||snapshot.customer_payment?.pay_at||snapshot.payment_collection||""};
+ const pickup=order?.pickup_payment||snapshot.pickup_payment||{};
+ const method=String(p.method||"").toLowerCase();
+ const currency=String(p.currency||"MXN");
+ const methodLabel=({cash:"Efectivo",card:"Tarjeta",online:"Pagado en línea",wallet:"Bono Market"})[method]||rawPayment.method_label||rawPayment.payment_method_label||snapshot.payment_method_label||(method&&method!=="unknown"?method:"Por confirmar");
+ const pickupAmount=Number(pickup.amount_due_cents??snapshot.business_payment_amount_cents??snapshot.merchant_amount_due_cents??snapshot.amount_to_pay_merchant_cents??0);
+ const merchantDue=Number(rawPayment.merchant_amount_due_cents??rawPayment.amount_to_pay_merchant_cents??snapshot.merchant_amount_due_cents??snapshot.amount_to_pay_merchant_cents??pickupAmount??0);
+ const deliveryFee=Number(order?.price_total_cents??snapshot.delivery_fee_cents??snapshot.shipping_amount_cents??snapshot.delivery_amount_cents??0);
+ const explicitDue=Number(p.amount_due_cents??rawPayment.amount_due??order?.amount_due_cents??0);
+ const due=explicitDue>0?explicitDue:((merchantDue>0?merchantDue:pickupAmount)+Math.max(0,deliveryFee));
  const fmt=n=>new Intl.NumberFormat("es-MX",{style:"currency",currency}).format(Number(n||0)/100);
+ const pickupRequired=pickup.required===true||pickupAmount>0;
+ const pickedUp=["picked_up","in_transit","at_delivery","delivered"].includes(String(order?.status||""));
+ const paid=pickup.status==="confirmed"||pickedUp;
  const rows=[];
  rows.push('<div class="payment-details"><p><b>Forma de pago del cliente:</b> '+esc(methodLabel)+'</p>');
- if((pickup.required===false||pickup.status==="not_required")&&method==="cash"&&due>0){
-  rows.push('<p><b>Pago al recoger en el negocio:</b> <span class="payment-warning">No está configurado el pago al restaurante. No recojas este pedido; solicita revisión de operaciones.</span></p>');
- }else if(pickup.required===false||pickup.status==="not_required"){
-  rows.push('<p><b>Pago al recoger en el negocio:</b> <span class="payment-ok">No debes entregar dinero al negocio al recoger. Continúa con el pedido.</span></p>');
- }else if(pickupRequired&&pickupAmount>0){
-  rows.push('<p><b>Debes pagar al negocio al recoger:</b> '+fmt(pickupAmount)+'</p>');
-  if(pickup.instructions)rows.push('<p>'+esc(pickup.instructions)+'</p>');
-  rows.push('<p><b>Estado del pago al restaurante:</b> '+(pickup.status==="confirmed"?'<span class="payment-ok">Confirmado por el repartidor</span>':'<span class="payment-warning">Pendiente de confirmación</span>')+'</p>');
+ if(pickupRequired&&pickupAmount>0){
+  rows.push('<p><b>Pago al restaurante:</b> '+fmt(pickupAmount)+'</p>');
+  rows.push('<p><b>Estado del pago al restaurante:</b> '+(paid?'<span class="payment-ok">PAGADO</span>':'<span class="payment-warning">Pendiente de pago al recoger</span>')+'</p>');
  }else{
-  rows.push('<p><b>Pago al recoger:</b> <span class="payment-warning">No está confirmado. No entregues dinero al comercio hasta verificarlo.</span></p>');
+  rows.push('<p><b>Pago al restaurante:</b> <span class="payment-ok">No requiere pago al recoger</span></p>');
  }
- if(payAt)rows.push('<p><b>Cobro:</b> '+esc(payAt)+'</p>');
- if(merchantDue>0)rows.push('<p><b>Debes pagar al comercio:</b> '+fmt(merchantDue)+'</p>');
- if(due>0)rows.push('<p><b>Debes cobrar al cliente:</b> <strong>'+fmt(due)+'</strong></p>');
- else rows.push('<p><b>Cobro al cliente:</b> Importe no informado; solicita revisión antes de entregar.</p>');
+ if(p.pay_at)rows.push('<p><b>Forma de cobro:</b> '+esc(p.pay_at)+'</p>');
+ if(due>0)rows.push('<p><b>Total que debes cobrar al cliente:</b> <strong>'+fmt(due)+'</strong></p>');
+ else rows.push('<p><b>Total que debes cobrar al cliente:</b> Importe pendiente de validar con el comercio.</p>');
  rows.push('</div>');
  return rows.join("");
 }

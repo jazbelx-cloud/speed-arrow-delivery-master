@@ -5,6 +5,7 @@ let sessionToken = sessionStorage.getItem("sa_portal_session") || "";
 let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
 let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
 let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
+let activeLocations = [];
 let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
@@ -116,6 +117,7 @@ function renderOrders(orders) {
   }
 }
 function renderLocations(locations) {
+  activeLocations = Array.isArray(locations) ? locations : [];
   const select = $("branchSelect");
   if (!select) return;
   const previous = selectedLocationId;
@@ -131,6 +133,15 @@ function renderLocations(locations) {
   select.value = selectedLocationId;
   sessionStorage.setItem("sa_portal_location", selectedLocationId);
   select.disabled = locations.length < 2;
+  renderPickupAddress();
+}
+function renderPickupAddress() {
+  const box = $("pickupAddress");
+  if (!box) return;
+  const location = activeLocations.find((item) => item.id === selectedLocationId);
+  const address = location?.address;
+  const formatted = typeof address === "string" ? address : (address?.formatted || address?.formatted_address || address?.label || [address?.street, address?.number, address?.neighborhood, address?.city, address?.state, address?.country].filter(Boolean).join(", "));
+  box.textContent = formatted || "La sucursal no tiene una dirección registrada. Contacta a soporte antes de solicitar el envío.";
 }
 async function loadDashboard() {
   const data = await call("dashboard");
@@ -359,6 +370,7 @@ $("logoutBtn").addEventListener("click", logout);
 $("branchSelect")?.addEventListener("change", async () => {
   selectedLocationId = $("branchSelect").value;
   sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  renderPickupAddress();
   await loadDashboard().catch((error) => showError("deliveryError", error));
 });
 if ("Notification" in window && Notification.permission === "default") {

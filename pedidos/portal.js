@@ -232,6 +232,8 @@ $("activationForm")?.addEventListener("submit", async (event) => {
       PORTAL_PROVISIONING_FAILED: "No se pudo habilitar Rice Box. Intenta de nuevo o contacta a SPEED ARROW.",
       PIN_SETUP_FAILED_RETRY_ACTIVATION: "El acceso quedó verificado, pero no se pudo guardar el PIN. Solicita un nuevo código e inténtalo otra vez.",
       ALREADY_ACTIVATED: "Esta cuenta ya fue activada. Inicia sesión con tu teléfono y PIN.",
+      ACTIVATION_RATE_LIMITED: "Por seguridad, solo se permite un SMS cada 60 segundos y hasta 5 solicitudes en 24 horas.",
+      PIN_SETUP_FAILED: "No se pudo guardar el PIN. El código fue verificado; solicita otro e inténtalo de nuevo.",
     };
     error.textContent = messages[err.message] || err.message;
   } finally {

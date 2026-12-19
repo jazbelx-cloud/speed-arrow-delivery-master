@@ -1,0 +1,41 @@
+name: SPEED ARROW Merchant Portal Validation
+
+on:
+  push:
+    branches:
+      - feat/merchant-portal
+    paths:
+      - "pedidos/**"
+      - "supabase/functions/speed-arrow-merchant-portal/**"
+      - "supabase/config.toml"
+  pull_request:
+    paths:
+      - "pedidos/**"
+      - "supabase/functions/speed-arrow-merchant-portal/**"
+      - "supabase/config.toml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check browser JavaScript syntax
+        run: node --check pedidos/portal.js
+      - name: Check required portal files
+        run: |
+          test -s pedidos/index.html
+          test -s pedidos/portal.js
+          test -s pedidos/portal.css
+          grep -q "speed-arrow-merchant-portal" pedidos/portal.js
+          grep -q "action: \"refresh\"" pedidos/portal.js
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Edge Function formatting and syntax
+        run: deno fmt --check supabase/functions/speed-arrow-merchant-portal/index.ts

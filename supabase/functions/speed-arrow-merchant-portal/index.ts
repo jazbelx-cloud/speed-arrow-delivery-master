@@ -271,6 +271,27 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = text(body.action, 40);
+  if (action === "refresh") {
+    const refreshToken = text(body.refresh_token, 4096);
+    if (refreshToken.length < 20) return json({ error: "INVALID_SESSION" }, 401, origin);
+    const refreshResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    const refreshData = await refreshResponse.json().catch(() => null);
+    if (!refreshResponse.ok || !refreshData?.access_token || !refreshData?.refresh_token) {
+      return json({ error: "INVALID_SESSION" }, 401, origin);
+    }
+    return json({
+      access_token: refreshData.access_token,
+      refresh_token: refreshData.refresh_token,
+      expires_in: refreshData.expires_in,
+      token_type: refreshData.token_type,
+      user: { id: refreshData.user?.id, phone: refreshData.user?.phone },
+    }, 200, origin);
+  }
+
   if (action === "login") {
     const rawPhone = text(body.phone, 32);
     const pin = text(body.pin, 128);

@@ -86,7 +86,7 @@ function renderOrders(orders) {
     head.append(safeText("span", "order-status", statusLabel(order.status)));
     card.append(head);
     const address = order.delivery_address?.label || order.delivery_address?.formatted_address || "Destino registrado";
-    card.append(safeText("p", "order-address", address));
+    card.append(safeText("p", "order-address", address));\n    const paymentMethod = order.source_order_snapshot?.payment_method;\n    if (paymentMethod) card.append(safeText("small", "order-payment", paymentMethod === "card_delivery_fee" ? "Pago con tarjeta: solo envío" : "Pago en negocio"));\n    const notes = order.source_order_snapshot?.delivery_notes;\n    if (notes) card.append(safeText("p", "order-notes", "Notas: " + notes));
     if (order.rider_name) {
       card.append(safeText("p", "order-rider", "Repartidor: " + order.rider_name));
     } else if (!["delivered", "cancelled"].includes(order.status)) {
@@ -316,7 +316,7 @@ $("deliveryForm").addEventListener("submit", async (event) => {
       source_order_id: sourceOrderId,
       recipient_name: $("recipient").value.trim(),
       recipient_phone: $("recipientPhone").value.trim(),
-      cargo_description: $("cargo").value.trim(),
+      cargo_description: $("cargo").value.trim(),\n      payment_method: $("paymentMethod").value,\n      delivery_notes: $("deliveryNotes").value.trim(),
     });
     activeQuote = null;
     $("quoteBox").hidden = true;

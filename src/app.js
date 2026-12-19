@@ -10,7 +10,7 @@ import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-
 import {mountAdminMap} from "./live-map.js?v=20261130-admin-map-5";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,remoteSupportSnapshot=null,selectedSupportFilter="all",selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,remoteSupportSnapshot=null,remoteAdminNotifications=[],selectedSupportFilter="all",selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -37,6 +37,31 @@ function render(){
  app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});if(currentView==="support"&&sessionAccessToken&&adminSessionUser&&!remoteSupportSnapshot)refreshAdminSupport({silent:true});
 }
 
+async function refreshAdminNotifications(options={}) {
+ if(!sessionAccessToken||!adminSessionUser)return;
+ try {
+  const cfg=db().meta?.supabasePublicConfig;
+  const response=await fetch(cfg.url+"/rest/v1/rpc/admin_list_delivery_notifications",{
+   method:"POST",headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken,"Content-Type":"application/json"},
+   body:JSON.stringify({p_limit:60}),cache:"no-store"
+  });
+  const rows=await response.json().catch(()=>[]);
+  if(!response.ok)throw new Error(rows?.message||rows?.hint||"No se pudieron consultar las notificaciones.");
+  remoteAdminNotifications=Array.isArray(rows)?rows:[];
+  if(currentView==="notifications")render();
+ } catch(error){if(!options.silent)toast("No se pudieron actualizar las notificaciones: "+(error.message||error));}
+}
+async function markAdminNotificationRead(id){
+ try{
+  const cfg=db().meta?.supabasePublicConfig;
+  const response=await fetch(cfg.url+"/rest/v1/rpc/admin_mark_delivery_notification_read",{
+   method:"POST",headers:{apikey:cfg.anonKey,Authorization:"Bearer "+sessionAccessToken,"Content-Type":"application/json"},
+   body:JSON.stringify({p_notification_id:id}),cache:"no-store"
+  });
+  if(!response.ok)throw new Error("No se pudo marcar como atendida.");
+  await refreshAdminNotifications({silent:true});
+ }catch(error){toast(error.message||"Error al actualizar el aviso.");}
+}
 async function refreshAdminIntegrations(options={}){
  try{
   if(!sessionAccessToken||!adminSessionUser)throw new Error("Inicia sesión como administrador para consultar las integraciones.");
@@ -212,7 +237,7 @@ function createIntegratedMerchant(){
    await adapter.verifySession();
    const result=await adapter.manageMerchant({action:"create_merchant",appCode:f.appCode,externalAccountId:f.externalAccountId,externalBranchId:f.externalBranchId,legalName:f.legalName,tradeName:f.tradeName,branchName:f.branchName,installationName:f.installationName,address:{formatted:f.address.trim(),city:"Ciudad Obregón",state:"Sonora",country:"MX"},contactName:f.contactName,contactPhone:f.contactPhone,environment:f.environment});
    remoteIntegrationSnapshot=null;
-   setTimeout(()=>{if(currentView==="integrations")refreshAdminIntegrations({silent:true})},0);
+   setTimeout(()=>{if(currentView==="integrations")refreshAdminIntegrations({silent:true});refreshAdminNotifications({silent:true})},0);
    modalCompletionToast="Negocio registrado en Supabase como pendiente de aprobación.";
    return "";
   }catch(error){return "No se pudo registrar el negocio: "+(error.message||error)}
@@ -405,8 +430,9 @@ function riderInbox(){
 }
 
 function notifications(){
- const items=db().notifications||[];
- return `${intro("Centro de notificaciones","Avisos locales para el operador y registros dirigidos a repartidores. No son notificaciones push ni se envían a otros dispositivos.","mark-notifications-read","Marcar todas como leídas")}<div class="notice"><strong>CANAL DISPONIBLE: IN-APP LOCAL</strong>Los avisos se guardan en este navegador. Para avisar a repartidores en sus teléfonos será necesario conectar una API/backend y un servicio push.</div><div class="panel">${items.length?items.map(n=>`<div class="activity-item ${n.readAt?"notification-read":"notification-unread"}"><div class="notification-head"><strong>${esc(n.title)}</strong>${pill(n.readAt?"Leída":"Nueva",n.readAt?"gray":"amber")}</div><p>${esc(n.message)}</p><small class="muted">${esc(n.recipientType==="rider"?`Repartidor ${n.recipientId||""}`:"Operador")} · ${esc(n.orderId||"")} · ${new Date(n.createdAt).toLocaleString("es-MX")}</small></div>`).join(""):'<div class="empty">No hay notificaciones registradas.</div>'}</div>`;
+ const localItems=db().notifications||[],remote=remoteAdminNotifications;
+ const remoteHtml=remote.map(n=>`<div class="activity-item ${n.status==="sent"?"notification-read":"notification-unread"}"><div class="notification-head"><strong>${esc(n.title)}</strong>${pill(n.status==="sent"?"Enviada":"Nueva",n.status==="sent"?"gray":"amber")}</div><p>${esc(n.body)}</p><small class="muted">${esc(n.category==="admin_new_rider"?"Nuevo repartidor":"Nuevo pedido")} · ${new Date(n.created_at).toLocaleString("es-MX")}</small><div class="record-actions"><button class="btn secondary small" data-action="admin-notification-read" data-id="${esc(n.id)}">Marcar atendida</button></div></div>`).join("");
+ return `${intro("Centro de notificaciones","Avisos generados directamente por los registros reales de SPEED ARROW.")}<div class="panel"><div class="record-head"><div><h3>Alertas administrativas</h3><p class="muted">Nuevos repartidores y pedidos recibidos desde el backend.</p></div><button class="btn secondary small" data-action="admin-notifications-refresh">Actualizar</button></div>${sessionAccessToken?remoteHtml||'<div class="empty">No hay alertas administrativas nuevas.</div>':'<div class="empty">Inicia sesión como administrador para consultar alertas del servidor.</div>'}</div><div class="panel"><h3>Historial local de este dispositivo</h3>${localItems.length?localItems.slice(0,20).map(n=>`<div class="activity-item"><strong>${esc(n.title)}</strong><p>${esc(n.message)}</p><small class="muted">${new Date(n.createdAt).toLocaleString("es-MX")}</small></div>`).join(""):'<div class="empty">Sin avisos locales.</div>'}</div>`;
 }
 function syncView(){
  const events=db().syncOutbox||[],pending=pendingSyncEvents(db());
@@ -667,7 +693,7 @@ function handleAction(a){
  case "route-test":testRouteProvider();break;
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
- case "admin-refresh":refreshAdminRiders();break;
+ case "admin-refresh":refreshAdminRiders();break;\n  case "admin-notifications-refresh":refreshAdminNotifications();break;\n  case "admin-notification-read":markAdminNotificationRead(el.dataset.id);break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
  case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;

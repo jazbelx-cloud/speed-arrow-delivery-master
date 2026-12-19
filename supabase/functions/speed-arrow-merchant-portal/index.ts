@@ -305,7 +305,7 @@ Deno.serve(async (req: Request) => {
   if (action === "complete_activation") {
     const otp = text(body.otp, 12);
     const pin = text(body.pin, 12);
-    if (!/^\\d{6,8}$/.test(otp) || !/^\\d{8,12}$/.test(pin)) {
+    if (!/^\d{6,8}$/.test(otp) || !/^\d{8,12}$/.test(pin)) {
       return json({ error: "ACTIVATION_FIELDS_INVALID" }, 400, origin);
     }
 

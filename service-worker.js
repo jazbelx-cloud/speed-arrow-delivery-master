@@ -84,7 +84,8 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   if (event.action === 'dismiss') return;
   event.waitUntil((async () => {
-    const targetUrl = new URL('/rider.html', self.location.origin);
+    const adminAlert = data.kind === 'new_order' || data.kind === 'rider_registration';
+    const targetUrl = new URL(adminAlert ? '/index.html' : '/rider.html', self.location.origin);
     if (data.offerId) targetUrl.searchParams.set('offer', String(data.offerId));
     if (data.orderId) targetUrl.searchParams.set('order', String(data.orderId));
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

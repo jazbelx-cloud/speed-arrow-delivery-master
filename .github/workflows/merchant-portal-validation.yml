@@ -5,6 +5,7 @@ on:
     branches:
       - feat/merchant-portal
     paths:
+      - ".github/workflows/merchant-portal-validation.yml"
       - "pedidos/**"
       - "supabase/functions/speed-arrow-merchant-portal/**"
       - "supabase/config.toml"

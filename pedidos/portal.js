@@ -272,6 +272,15 @@ $("activationForm")?.addEventListener("submit", async (event) => {
   }
 });
 
+function syncBusinessPaymentAmount() {
+  const isBusiness = $("paymentMethod").value === "pay_at_business";
+  $("businessPaymentAmountWrap").hidden = !isBusiness;
+  $("businessPaymentAmount").required = isBusiness;
+  if (!isBusiness) $("businessPaymentAmount").value = "";
+}
+$("paymentMethod").addEventListener("change", syncBusinessPaymentAmount);
+syncBusinessPaymentAmount();
+
 $("quoteBtn").addEventListener("click", async () => {
   activeQuote = null;
   $("quoteBox").hidden = true;
@@ -310,6 +319,11 @@ $("deliveryForm").addEventListener("submit", async (event) => {
   const button = $("deliveryForm").querySelector('button[type="submit"]');
   button.disabled = true;
   try {
+    const paymentMethod = $("paymentMethod").value;
+    const businessAmount = Number($("businessPaymentAmount").value);
+    if (paymentMethod === "pay_at_business" && (!Number.isFinite(businessAmount) || businessAmount <= 0)) {
+      throw new Error("Indica cuánto pagará el cliente en el negocio.");
+    }
     const sourceOrderId = "portal-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
     const result = await call("create_order", {
       quote_id: activeQuote.id,

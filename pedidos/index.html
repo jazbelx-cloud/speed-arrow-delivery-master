@@ -14,21 +14,6 @@
 <div class="intro"><span class="eyebrow">LOGÍSTICA BAJO DEMANDA</span><h1>Tus envíos,<br><em>en movimiento.</em></h1><p>Solicita un repartidor, consulta tus envíos y mantén cada entrega bajo control desde un solo lugar.</p><div class="features"><div><b>01</b><span>Cotización con tarifas vigentes</span></div><div><b>02</b><span>Asignación con la red SPEED ARROW</span></div><div><b>03</b><span>Seguimiento de cada servicio</span></div></div></div>
 <div class="panel login-panel"><div class="panel-icon">↗</div><span class="eyebrow">ACCESO PARA COMERCIOS</span><h2>Bienvenido</h2><p class="muted">Ingresa con los datos de acceso que te proporcionó SPEED ARROW.</p>
 <form id="loginForm"><label for="phone">Teléfono registrado</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="10 dígitos" maxlength="20" required><label for="pin">PIN de acceso</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="8 a 12 letras o números" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" title="Ingresa de 8 a 12 letras o números" required><button class="primary" type="submit">Entrar al portal <span>→</span></button><p id="loginError" class="error" role="alert"></p></form>
-<div class="activation-setup">
-<p class="muted"><strong>¿Primera vez en el portal?</strong> Activa el acceso de Hikari Food con el teléfono registrado. Recibirás un código de verificación por SMS.</p>
-<button class="secondary" type="button" id="requestActivationBtn">Activar acceso de Hikari Food</button>
-<p id="activationStatus" class="muted" role="status" aria-live="polite"></p>
-<form id="activationForm">
-<label for="activationOtp">Código recibido por SMS</label>
-<input id="activationOtp" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="8" pattern="[0-9]{6,8}" placeholder="Código de 6 a 8 dígitos" required>
-<label for="activationPin">Crea tu PIN de acceso</label>
-<input id="activationPin" type="password" autocomplete="new-password" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" placeholder="8 a 12 letras o números" required>
-<label for="activationPinConfirm">Confirma tu PIN</label>
-<input id="activationPinConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" placeholder="Repite tu PIN" required>
-<button class="primary" type="submit">Confirmar y activar acceso</button>
-</form>
-<p id="activationError" class="error" role="alert"></p>
-</div>
 <details class="activation" id="accessRequest">
 <summary>¿Tu negocio aún no tiene cuenta? Solicitar acceso</summary>
 <p class="muted">Solo necesitamos los datos básicos. SPEED ARROW revisará tu solicitud y te contactará para activar el acceso.</p>

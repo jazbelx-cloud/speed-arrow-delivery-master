@@ -274,6 +274,44 @@ Deno.serve(async (req: Request) => {
 
   const action = text(body.action, 40);
 
+
+  if (action === "request_access") {
+    const businessName = text(body.business_name, 120).trim();
+    const rawPhone = text(body.phone, 32);
+    const digits = rawPhone.replace(/[^0-9]/g, "");
+    const phone = rawPhone.startsWith("+") ? `+${digits}`
+      : digits.startsWith("52") && digits.length === 12 ? `+${digits}`
+      : `+52${digits}`;
+    const address = text(body.address, 300).trim();
+    const businessType = text(body.business_type, 20) || "otro";
+    if (businessName.length < 2 || digits.length < 10 || digits.length > 15 ||
+        address.length < 8 || !["restaurante", "tienda", "farmacia", "otro"].includes(businessType)) {
+      return json({ error: "REQUEST_FIELDS_INVALID" }, 400, origin);
+    }
+    const db = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: existing, error: lookupError } = await db
+      .from("merchant_access_requests")
+      .select("id,status")
+      .eq("phone", phone)
+      .in("status", ["pending", "approved"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lookupError) return json({ error: "REQUEST_LOOKUP_FAILED" }, 503, origin);
+    if (existing?.status === "pending") return json({ error: "REQUEST_ALREADY_PENDING" }, 409, origin);
+    if (existing?.status === "approved") return json({ error: "REQUEST_ALREADY_APPROVED" }, 409, origin);
+    const { error: insertError } = await db.from("merchant_access_requests").insert({
+      business_name: businessName,
+      phone,
+      address,
+      business_type: businessType,
+    });
+    if (insertError) return json({ error: "REQUEST_SAVE_FAILED" }, 503, origin);
+    return json({ message: "Solicitud recibida. SPEED ARROW revisará tus datos y se pondrá en contacto contigo." }, 201, origin);
+  }
+
   if (action === "request_activation_code") {
     const db = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },

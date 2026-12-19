@@ -71,7 +71,7 @@ async function geocode(address) {
   if (!address) return null;
   const key = typeof address === 'string' ? address : JSON.stringify(address);
   if (geocodeCache.has(key)) return geocodeCache.get(key);
-  const query = typeof address === 'string' ? address : [address.formatted,address.address_line,address.address,address.street,address.reference,address.city,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
+  const query = typeof address === 'string' ? address : [address.formatted_address,address.formatted,address.label,address.address_line,address.address,address.street,address.reference,address.city,address.state,address.country,'Ciudad Obregón, Sonora, México'].filter(Boolean).join(', ');
   try {
     const url = 'https://api.mapbox.com/geocoding/v5/mapbox.places/'+encodeURIComponent(query)+'.json?country=mx&limit=1&proximity='+OBREGON.join(',')+'&access_token='+encodeURIComponent(await getToken());
     const res = await fetch(url); if (!res.ok) throw new Error('Geocodificación no disponible');
@@ -152,7 +152,7 @@ export async function mountAdminMap({elementId='saAdminMap',locations=[],orders=
     }
     const active=orders.filter(o=>!['delivered','completed','cancelled'].includes(o.status)).slice(0,8);
     for(let i=0;i<active.length;i++) {
-      const order=active[i],pickup=await geocode(order.pickup_address),drop=await geocode(order.delivery_address);
+      const order=active[i],pickup=addressPoint(order.pickup_address)||await geocode(order.pickup_address),drop=addressPoint(order.delivery_address)||await geocode(order.delivery_address);
       const label=String(order.order_code||order.id||'Pedido').slice(0,32),routePoints=[];
       if(pickup){points.push(pickup);routePoints.push(pickup);addPin(gl,adminMap,pickup,'pickup','R','<b>Recoger · '+esc(label)+'</b><br>'+esc(addressText(order.pickup_address)),adminMarkers);}
       if(drop){points.push(drop);routePoints.push(drop);addPin(gl,adminMap,drop,'drop','E','<b>Entregar · '+esc(label)+'</b><br>'+esc(addressText(order.delivery_address)),adminMarkers);}

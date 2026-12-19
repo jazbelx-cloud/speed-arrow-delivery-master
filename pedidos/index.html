@@ -16,7 +16,7 @@
 <form id="loginForm"><label for="phone">Teléfono registrado</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="10 dígitos" maxlength="20" required><label for="pin">PIN de acceso</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="8 a 12 letras o números" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" title="Ingresa de 8 a 12 letras o números" required><button class="primary" type="submit">Entrar al portal <span>→</span></button><p id="loginError" class="error" role="alert"></p></form>
 <details class="activation" id="accessRequest">
 <summary>¿Tu negocio aún no tiene cuenta? Solicitar acceso</summary>
-<p class="muted">Solo necesitamos los datos básicos. SPEED ARROW revisará tu solicitud y te contactará para activar el acceso.</p>
+<p class="muted">Registra tu negocio y crea tu PIN. Podrás entrar inmediatamente, sin correo ni SMS.</p>
 <form id="accessRequestForm">
 <label for="businessName">Nombre del negocio</label>
 <input id="businessName" name="business_name" required minlength="2" maxlength="120" autocomplete="organization" placeholder="Ej. Hikari Food">
@@ -24,16 +24,16 @@
 <input id="businessPhone" name="phone" type="tel" inputmode="tel" required minlength="10" maxlength="20" autocomplete="tel" placeholder="10 dígitos">
 <label for="businessAddress">Dirección del negocio</label>
 <textarea id="businessAddress" name="address" required minlength="8" maxlength="300" autocomplete="street-address" placeholder="Calle, número, colonia y ciudad"></textarea>
-<label for="businessType">Tipo de negocio</label>
+<label for="registerPin">Crea tu PIN (8 a 12 letras o números)</label>\n<input id="registerPin" type="password" minlength="8" maxlength="12" pattern="[A-Za-z0-9]{8,12}" autocomplete="new-password" required placeholder="Tu PIN de acceso">\n<label for="businessType">Tipo de negocio</label>
 <select id="businessType" name="business_type" required>
 <option value="restaurante">Restaurante</option><option value="tienda">Tienda</option><option value="farmacia">Farmacia</option><option value="otro">Otro</option>
 </select>
-<button class="primary" type="submit">Enviar solicitud <span>→</span></button>
+<button class="primary" type="submit">Crear cuenta y entrar <span>→</span></button>
 <p id="accessRequestStatus" class="muted" role="status" aria-live="polite"></p>
 <p id="accessRequestError" class="error" role="alert"></p>
 </form>
 </details>
-<p class="help">¿Ya solicitaste acceso? Espera la aprobación del equipo SPEED ARROW.</p></div>
+<p class="help">¿Ya tienes cuenta? Ingresa con tu teléfono y PIN.</p></div>
 </section>
 <section id="appView" hidden>
 <div class="welcome"><div><span class="eyebrow">PANEL DEL COMERCIO</span><h1>Hola, <em id="merchantName">negocio</em></h1><p class="muted">Administra tus solicitudes de envío.</p><label class="branch-label" for="branchSelect">Sucursal activa</label><select id="branchSelect" aria-label="Sucursal activa"></select></div><button id="logoutBtn" class="ghost">Cerrar sesión</button></div>

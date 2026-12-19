@@ -164,53 +164,6 @@ function logout() {
   $("appView").hidden = true;
   $("loginView").hidden = false;
 }
-const setupPhone = "+526441883752";
-$("sendSetupCode")?.addEventListener("click", async () => {
-  const button = $("sendSetupCode");
-  $("setupError").textContent = "";
-  button.disabled = true;
-  try {
-    await call("setup_send_code", { phone: setupPhone });
-    $("setupForm").hidden = false;
-    $("setupCode").focus();
-    button.textContent = "Reenviar código SMS";
-    $("setupError").textContent = "Código enviado. Revisa tus mensajes SMS.";
-  } catch (error) {
-    showError("setupError", error);
-  } finally {
-    button.disabled = false;
-  }
-});
-$("setupForm")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  $("setupError").textContent = "";
-  const pin = $("setupPin").value;
-  if (pin !== $("setupPinConfirm").value) {
-    $("setupError").textContent = "Los PIN no coinciden.";
-    return;
-  }
-  const button = $("setupForm").querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    const data = await call("setup_complete", {
-      phone: setupPhone,
-      code: $("setupCode").value.trim(),
-      pin,
-    });
-    if (!data.setup_complete || !data.access_token || !data.refresh_token) {
-      throw new Error("No fue posible completar la activación.");
-    }
-    $("phone").value = setupPhone;
-    $("pin").value = "";
-    saveSession(data);
-    enter();
-  } catch (error) {
-    showError("setupError", error);
-  } finally {
-    button.disabled = false;
-  }
-});
-
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("loginError").textContent = "";

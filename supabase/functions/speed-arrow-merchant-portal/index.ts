@@ -296,7 +296,7 @@ Deno.serve(async (req: Request) => {
     const rawPhone = text(body.phone, 32);
     const pin = text(body.pin, 128);
     const digits = rawPhone.replace(/[^0-9]/g, "");
-    const phone = rawPhone.startsWith("+") ? `+${digits}` : `+52${digits}`;
+    const phone = rawPhone.startsWith("+") ? `+${digits}` : digits.startsWith("52") && digits.length === 12 ? `+${digits}` : `+52${digits}`;
     if (digits.length < 10 || digits.length > 15 || !/^\d{8,12}$/.test(pin)) {
       return json({ error: "INVALID_LOGIN" }, 401, origin);
     }

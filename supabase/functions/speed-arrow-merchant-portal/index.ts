@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
+const AUTHORIZED_PORTAL_PHONE = "+526441883752";
+
 const allowedOrigin = (origin: string | null) => {
   if (!origin) return "https://pedidos.ofertzone.com";
   if (origin === "https://pedidos.ofertzone.com") return origin;
@@ -271,6 +273,91 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = text(body.action, 40);
+
+  if (action === "request_activation_code") {
+    const db = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: installation, error: installationError } = await db
+      .from("integration_installations")
+      .select("status")
+      .eq("id", "e2c9b8bd-63ea-4f33-8801-003897dd3ee3")
+      .maybeSingle();
+    if (installationError || !installation) return json({ error: "ACTIVATION_UNAVAILABLE" }, 503, origin);
+    if (installation.status === "active") return json({ error: "ALREADY_ACTIVATED" }, 409, origin);
+
+    const otpResponse = await fetch(`${supabaseUrl}/auth/v1/otp`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: AUTHORIZED_PORTAL_PHONE,
+        create_user: true,
+        channel: "sms",
+      }),
+    });
+    if (!otpResponse.ok) {
+      await otpResponse.text().catch(() => "");
+      return json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503, origin);
+    }
+    return json({ message: "Si el proveedor SMS está disponible, recibirás un código en el teléfono autorizado." }, 202, origin);
+  }
+
+  if (action === "complete_activation") {
+    const otp = text(body.otp, 12);
+    const pin = text(body.pin, 12);
+    if (!/^\\d{6,8}$/.test(otp) || !/^\\d{8,12}$/.test(pin)) {
+      return json({ error: "ACTIVATION_FIELDS_INVALID" }, 400, origin);
+    }
+
+    const verifyResponse = await fetch(`${supabaseUrl}/auth/v1/verify`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: AUTHORIZED_PORTAL_PHONE,
+        token: otp,
+        type: "sms",
+      }),
+    });
+    const verified = await verifyResponse.json().catch(() => null);
+    if (!verifyResponse.ok || !verified?.access_token || !verified?.refresh_token || !verified?.user?.id) {
+      return json({ error: "OTP_INVALID_OR_EXPIRED" }, 401, origin);
+    }
+    if (verified.user.phone !== AUTHORIZED_PORTAL_PHONE) {
+      return json({ error: "AUTHORIZED_PHONE_MISMATCH" }, 403, origin);
+    }
+
+    const db = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authUser, error: authUserError } = await db.auth.admin.getUserById(verified.user.id);
+    if (authUserError || authUser.user?.phone !== AUTHORIZED_PORTAL_PHONE || !authUser.user.phone_confirmed_at) {
+      return json({ error: "PHONE_VERIFICATION_REQUIRED" }, 403, origin);
+    }
+
+    const { error: provisioningError } = await db.rpc("provision_rice_box_portal_admin", {
+      p_user_id: verified.user.id,
+    });
+    if (provisioningError) {
+      return json({ error: "PORTAL_PROVISIONING_FAILED" }, 409, origin);
+    }
+
+    const { error: passwordError } = await db.auth.admin.updateUserById(verified.user.id, {
+      password: pin,
+    });
+    if (passwordError) {
+      return json({ error: "PIN_SETUP_FAILED_RETRY_ACTIVATION" }, 503, origin);
+    }
+
+    return json({
+      access_token: verified.access_token,
+      refresh_token: verified.refresh_token,
+      expires_in: verified.expires_in,
+      token_type: verified.token_type,
+      user: { id: verified.user.id, phone: verified.user.phone },
+      activation: { status: "active", merchant: "Hikari Food", location: "Rice Box" },
+    }, 200, origin);
+  }
+
   if (action === "refresh") {
     const refreshToken = text(body.refresh_token, 4096);
     if (refreshToken.length < 20) return json({ error: "INVALID_SESSION" }, 401, origin);

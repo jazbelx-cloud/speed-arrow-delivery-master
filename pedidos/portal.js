@@ -34,7 +34,7 @@ function saveSession(data) {
 }
 async function call(action, payload = {}, retried = false) {
   const headers = { "Content-Type": "application/json" };
-  if (action !== "login" && action !== "refresh" && sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  if (!["login", "refresh", "request_activation_code", "complete_activation"].includes(action) && sessionToken) headers.Authorization = "Bearer " + sessionToken;
   const response = await fetch(API, {
     method: "POST",
     headers,
@@ -184,6 +184,61 @@ $("loginForm").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+$("requestActivationBtn")?.addEventListener("click", async () => {
+  const button = $("requestActivationBtn");
+  const status = $("activationStatus");
+  const error = $("activationError");
+  status.textContent = "";
+  error.textContent = "";
+  button.disabled = true;
+  try {
+    const result = await call("request_activation_code");
+    status.textContent = result.message || "Solicitud de código procesada.";
+  } catch (err) {
+    error.textContent = err.message === "ALREADY_ACTIVATED"
+      ? "Esta cuenta ya fue activada. Inicia sesión con tu teléfono y PIN."
+      : err.message === "OTP_DELIVERY_UNAVAILABLE"
+        ? "El proveedor SMS no está disponible o no está configurado. No se pudo enviar el código."
+        : err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("activationForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = $("activationError");
+  error.textContent = "";
+  const pin = $("activationPin").value;
+  if (pin !== $("activationPinConfirm").value) {
+    error.textContent = "Los PIN no coinciden.";
+    return;
+  }
+  const button = $("activationForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await call("complete_activation", {
+      otp: $("activationOtp").value.trim(),
+      pin,
+    });
+    if (!result.access_token || !result.refresh_token) throw new Error("No se recibió una sesión válida.");
+    saveSession(result);
+    $("activationForm").reset();
+    enter();
+  } catch (err) {
+    const messages = {
+      OTP_INVALID_OR_EXPIRED: "El código es incorrecto o venció. Solicita uno nuevo.",
+      PHONE_VERIFICATION_REQUIRED: "No se pudo confirmar el teléfono. Solicita un nuevo código.",
+      PORTAL_PROVISIONING_FAILED: "No se pudo habilitar Rice Box. Intenta de nuevo o contacta a SPEED ARROW.",
+      PIN_SETUP_FAILED_RETRY_ACTIVATION: "El acceso quedó verificado, pero no se pudo guardar el PIN. Solicita un nuevo código e inténtalo otra vez.",
+      ALREADY_ACTIVATED: "Esta cuenta ya fue activada. Inicia sesión con tu teléfono y PIN.",
+    };
+    error.textContent = messages[err.message] || err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("quoteBtn").addEventListener("click", async () => {
   activeQuote = null;
   $("quoteBox").hidden = true;

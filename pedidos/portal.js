@@ -190,21 +190,19 @@ $("accessRequestForm")?.addEventListener("submit", async (event) => {
   button.disabled = true;
   button.textContent = "Enviando…";
   try {
-    const result = await call("self_register", {...payload, pin: $("registerPin").value});
+    const result = await call("self_register", {...payload, password: $("registerPin").value});
     if (!result.access_token || !result.refresh_token) throw new Error("No se recibió una sesión válida.");
     saveSession(result);
     form.reset();
     enter();
 
   } catch (error) {
-    $("accessRequestError").textContent = error.message === "REQUEST_ALREADY_PENDING"
-      ? "Ya existe una solicitud pendiente con ese teléfono."
-      : error.message === "REQUEST_ALREADY_APPROVED"
-        ? "Este teléfono ya tiene una solicitud aprobada. Contacta a SPEED ARROW para activar tu acceso."
-        : error.message;
+    $("accessRequestError").textContent = error.message === "PHONE_ALREADY_REGISTERED"
+      ? "Este teléfono ya tiene una cuenta. Inicia sesión con tu contraseña."
+      : error.message;
   } finally {
     button.disabled = false;
-    button.innerHTML = 'Enviar solicitud <span>→</span>';
+    button.innerHTML = 'Crear cuenta y entrar <span>→</span>';
   }
 });
 
@@ -214,7 +212,7 @@ $("loginForm").addEventListener("submit", async (event) => {
   const button = $("loginForm").querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    const data = await call("login", { phone: $("phone").value.trim(), pin: $("pin").value });
+    const data = await call("login", { phone: $("phone").value.trim(), password: $("pin").value });
     if (!data.access_token || !data.refresh_token) throw new Error("No se recibió una sesión válida.");
     saveSession(data);
     enter();

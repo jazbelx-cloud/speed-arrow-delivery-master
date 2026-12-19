@@ -713,7 +713,7 @@ function handleAction(a){
  case "route-test":testRouteProvider();break;
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
- case "admin-refresh":refreshAdminRiders();break;\n  case "admin-notifications-refresh":refreshAdminNotifications();break;\n  case "admin-enable-push":enableAdminPush();break;\n  case "admin-notification-read":markAdminNotificationRead(el.dataset.id);break;
+ case "admin-refresh":refreshAdminRiders();break;\n  case "admin-notifications-refresh":refreshAdminNotifications();break;\n  case "admin-enable-push":enableAdminPush();break;\n  case "admin-notification-read":markAdminNotificationRead(id);break;
  case "admin-integrations-refresh":remoteIntegrationSnapshot=null;refreshAdminIntegrations();break;
  case "admin-referrals-refresh":remoteReferralSnapshot=null;refreshAdminReferrals();break;
  case "admin-settlements-refresh":remoteSettlementSnapshot=null;refreshAdminSettlements();break;

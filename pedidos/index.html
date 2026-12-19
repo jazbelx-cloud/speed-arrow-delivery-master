@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071321"><meta name="description" content="Solicita y consulta envíos de SPEED ARROW.">
+<title>SPEED ARROW | Portal de negocios</title>
+<link rel="stylesheet" href="./portal.css">
+</head>
+<body>
+<div class="shell">
+<header class="topbar"><a class="brand" href="./"><span class="brand-mark">↗</span><span>SPEED <b>ARROW</b><small>PORTAL DE NEGOCIOS</small></span></a><span class="secure"><i></i> Servicio seguro</span></header>
+<main>
+<section id="loginView" class="login-layout">
+<div class="intro"><span class="eyebrow">LOGÍSTICA BAJO DEMANDA</span><h1>Tus envíos,<br><em>en movimiento.</em></h1><p>Solicita un repartidor, consulta tus envíos y mantén cada entrega bajo control desde un solo lugar.</p><div class="features"><div><b>01</b><span>Cotización con tarifas vigentes</span></div><div><b>02</b><span>Asignación con la red SPEED ARROW</span></div><div><b>03</b><span>Seguimiento de cada servicio</span></div></div></div>
+<div class="panel login-panel"><div class="panel-icon">↗</div><span class="eyebrow">ACCESO PARA COMERCIOS</span><h2>Bienvenido</h2><p class="muted">Ingresa con los datos de acceso que te proporcionó SPEED ARROW.</p>
+<form id="loginForm"><label for="phone">Teléfono registrado</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="10 dígitos" maxlength="20" required><label for="pin">PIN de acceso</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••" maxlength="12" required><button class="primary" type="submit">Entrar al portal <span>→</span></button><p id="loginError" class="error" role="alert"></p></form><p class="help">¿Aún no tienes acceso? Solicítalo al equipo de SPEED ARROW.</p></div>
+</section>
+<section id="appView" hidden>
+<div class="welcome"><div><span class="eyebrow">PANEL DEL COMERCIO</span><h1>Hola, <em id="merchantName">negocio</em></h1><p class="muted">Administra tus solicitudes de envío.</p></div><button id="logoutBtn" class="ghost">Cerrar sesión</button></div>
+<div class="stats"><article><small>En curso</small><strong id="activeCount">—</strong></article><article><small>Entregados</small><strong id="doneCount">—</strong></article><article><small>Solicitudes</small><strong id="totalCount">—</strong></article></div>
+<div class="dashboard-grid"><section class="panel"><div class="section-head"><div><span class="eyebrow">NUEVO SERVICIO</span><h2>Solicitar envío</h2></div><span class="step">01 / 02</span></div>
+<form id="deliveryForm"><label for="destination">Dirección de entrega</label><input id="destination" required maxlength="300" placeholder="Calle, número, colonia y referencias"><div class="two"><div><label for="recipient">Nombre de quien recibe</label><input id="recipient" required maxlength="120" placeholder="Nombre completo"></div><div><label for="recipientPhone">Teléfono de quien recibe</label><input id="recipientPhone" required inputmode="tel" maxlength="20" placeholder="10 dígitos"></div></div><label for="cargo">¿Qué vamos a transportar?</label><input id="cargo" maxlength="240" placeholder="Ej. Pedido de comida, paquete pequeño"><div class="two"><div><label for="distance">Distancia estimada (km)</label><input id="distance" required type="number" min="0.1" max="15" step="0.1" placeholder="Se verificará la ruta"></div><div><label for="urgency">Tipo de servicio</label><select id="urgency"><option value="normal">Estándar</option><option value="urgent">Urgente</option></select></div></div><button class="secondary" type="button" id="quoteBtn">Calcular cotización</button><div id="quoteBox" class="quote" hidden><small>IMPORTE ESTIMADO</small><strong id="quoteAmount">—</strong><p id="quoteDetail"></p><button class="primary" type="submit">Confirmar solicitud <span>→</span></button></div><p id="deliveryError" class="error" role="alert"></p></form></section>
+<section class="panel orders-panel"><div class="section-head"><div><span class="eyebrow">ACTIVIDAD RECIENTE</span><h2>Tus envíos</h2></div><button id="refreshBtn" class="icon-btn" aria-label="Actualizar">↻</button></div><div id="ordersList" class="orders-list"><p class="muted">Cargando solicitudes…</p></div></section></div>
+</section>
+</main><footer>© SPEED ARROW · JAZBELX DELIVERY NETWORK <span>Ciudad Obregón, Sonora</span></footer>
+</div><script src="./portal.js" defer></script></body></html>

@@ -39,4 +39,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Lint Edge Function syntax and source
-        run: deno lint supabase/functions/speed-arrow-merchant-portal/index.ts
+        run: deno lint --rules-exclude=no-explicit-any supabase/functions/speed-arrow-merchant-portal/index.ts

@@ -31,7 +31,7 @@ function updateAdminAccessButton(){
 }
 function render(){
  const d=db();document.querySelector("#orderCount").textContent=d.orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;const n=document.querySelector("#notificationCount");if(n)n.textContent=unreadNotificationCount(d)+remoteAdminNotifications.filter(x=>!x.read_at).length;
- const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",support:"Centro de soporte",riderInbox:"App del repartidor · demostración",sync:"Sincronización",settings:"Datos y respaldo"};
+ const titles={overview:"Resumen operativo",orders:"Pedidos",dispatch:"Despacho",riders:"Repartidores",merchants:"Comercios",integrations:"Negocios e integraciones",vehicles:"Vehículos",activity:"Actividad",notifications:"Notificaciones",referrals:"Programa de referidos",settlements:"Liquidaciones",support:"Centro de soporte",riderInbox:"Bandeja del repartidor",sync:"Sincronización",settings:"Datos y respaldo"};
  pageTitle.textContent=titles[currentView];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===currentView));
  const views={overview:overview,orders:orders,dispatch:dispatch,riders:riders,merchants:merchants,integrations:integrationsView,vehicles:vehicles,activity:activity,notifications:notifications,referrals:referralsView,settlements:settlementsView,support:supportView,riderInbox:riderInbox,sync:syncView,settings:settings};
  app.innerHTML=(views[currentView]||overview)();updateAdminAccessButton();document.querySelector("#sidebar").classList.remove("open");if(currentView==="overview"&&sessionAccessToken&&adminSessionUser)refreshAdminLiveMap();if(["orders","merchants","vehicles","dispatch"].includes(currentView)&&sessionAccessToken&&adminSessionUser&&!remoteOpsSnapshot)refreshAdminRiders({silent:true});if(currentView==="dispatch"&&sessionAccessToken&&adminSessionUser&&!remoteOpsSnapshot)refreshAdminRiders({silent:true});if(currentView==="integrations"&&sessionAccessToken&&adminSessionUser&&!remoteIntegrationSnapshot)refreshAdminIntegrations({silent:true});if(currentView==="referrals"&&sessionAccessToken&&adminSessionUser&&!remoteReferralSnapshot)refreshAdminReferrals({silent:true});if(currentView==="settlements"&&sessionAccessToken&&adminSessionUser&&!remoteSettlementSnapshot)refreshAdminSettlements({silent:true});if(currentView==="support"&&sessionAccessToken&&adminSessionUser&&!remoteSupportSnapshot)refreshAdminSupport({silent:true});
@@ -449,15 +449,12 @@ function validateCoordinatePair(lat,lng,label){
 }
 function coordinateLabel(lat,lng){return lat!==null&&lat!==undefined&&lng!==null&&lng!==undefined&&lat!==""&&lng!==""&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lng))?`${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`:"Sin coordenadas verificadas"}
 function merchants(){
- if(!sessionAccessToken||!adminSessionUser)return remoteOperationsPanel();
- const s=remoteOpsSnapshot||{};
- const rows=(s.merchants||[]).map(m=>row([esc(m.trade_name||m.legal_name||m.name||"Sin nombre"),esc(m.status||"—"),esc(m.phone||"—")]));
- return `${intro("Comercios afiliados","Directorio remoto; no se muestran registros locales de demostración.")}<div class="panel"><div class="record-head"><h3>Comercios registrados</h3><button class="btn secondary small" data-action="admin-refresh">Actualizar</button></div>${table(["Comercio","Estado","Teléfono"],rows)||'<div class="empty">No hay comercios remotos disponibles en la consulta actual.</div>'}</div>`;
+ return integrationsView();
 }
 function vehicles(){
  if(!sessionAccessToken||!adminSessionUser)return remoteOperationsPanel();
- const s=remoteOpsSnapshot||{},rows=(s.vehicles||[]).map(v=>row([esc(v.rider_name||v.legal_name||"—"),esc(v.vehicle_type||"—"),esc(v.make||"—"),esc(v.model||"—"),esc(v.registration_number||"—"),esc(v.status||"—")]));
- return `${intro("Vehículos registrados","Vehículos reales relacionados con perfiles de repartidor en Supabase.")}${table(["Repartidor","Tipo","Marca","Modelo","Placa","Estado"],rows)||'<div class="panel empty">No hay vehículos remotos disponibles en la consulta actual.</div>'}`;
+ const rows=(remoteOpsSnapshot?.vehicles||[]).map(v=>row([esc(v.rider_id||"—"),esc(v.vehicle_type||"—"),esc(v.make||"—"),esc(v.model||"—"),esc(v.registration_number||"—"),esc(v.status||"—")]));
+ return `${intro("Vehículos registrados","Datos consultados desde Supabase; no se muestran vehículos locales de demostración.")}${table(["ID repartidor","Tipo","Marca","Modelo","Placa","Estado"],rows)||'<div class="panel empty">No hay vehículos remotos disponibles.</div>'}`;
 }
 function activity(){
  return `${intro("Registro de actividad","Historial local de cambios realizados desde este navegador.")}<div class="panel">${db().activity.map(a=>`<div class="activity-item"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><time>${new Date(a.at).toLocaleString("es-MX")}</time></div>`).join("")||'<div class="empty">Todavía no hay actividad registrada.</div>'}</div>`;

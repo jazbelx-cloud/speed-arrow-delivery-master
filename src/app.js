@@ -1,4 +1,4 @@
-import {load,db,update,exportData,importData} from "./store.js";
+import {load,db,update,exportData} from "./store.js";
 import {statuses,canTransition,nextStatuses,nextId,addActivity,riderForOrder,availableRiders,reassignRejectedOrder,validateOrder} from "./domain.js";
 import {recommendDispatch} from "./smart-dispatch.js";
 import {createOsrmRouteProvider} from "./route-adapter.js";
@@ -89,7 +89,7 @@ async function refreshAdminIntegrations(options={}){
   await adapter.verifySession();
   const result=await adapter.loadMerchantIntegrations();
   const merchants=Array.isArray(result?.merchants)?result.merchants:[];remoteIntegrationSnapshot={data:merchants.flatMap(m=>(m.locations||[]).flatMap(l=>(l.installations||[]).map(ins=>({...m,branch_id:l.id,branch_name:l.name,branch_status:l.status,address:l.address,installation_id:ins.id,app_code:ins.app_code,app_name:ins.app_name,installation_name:ins.installation_name,environment:ins.environment,installation_status:ins.status,credentials:ins.credentials||[],devices:ins.devices||[]})))),merchants,apps:result?.apps||[],fetchedAt:result?.fetched_at||new Date().toISOString()};
-  if(currentView==="integrations")render();
+  if(["integrations","merchants"].includes(currentView))render();
   if(!options.silent)toast("Integraciones actualizadas desde Supabase.");
  }catch(error){
   remoteIntegrationSnapshot={data:[],error:String(error?.message||error),fetchedAt:new Date().toISOString()};
@@ -431,7 +431,7 @@ async function refreshAdminLiveMap(force=false){
  })();
  return adminMapLoading;
 }
-async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(await adapter.loadOperationalSnapshot());if(currentView==="riders")render();else if(currentView==="overview")refreshAdminLiveMap(true);if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
+async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(await adapter.loadOperationalSnapshot());if(["riders","orders","dispatch","vehicles","merchants"].includes(currentView))render();else if(currentView==="overview")refreshAdminLiveMap(true);if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
 async function decideAdminRider(riderId,decision){
  const execute=async reason=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.reviewRiderApplication({riderId,decision,reason});toast(decision==="approve"?"Solicitud aprobada; vehículo habilitado en servidor.":"Solicitud rechazada y motivo auditado en servidor.");await refreshAdminRiders();return result}catch(error){toast(`El servidor no confirmó la decisión: ${error.message||error}`)}};
  if(decision==="approve"){if(!confirm("¿Aprobar esta solicitud y habilitar su vehículo para rutas?"))return;await execute(null);return}
@@ -761,7 +761,7 @@ function handleAction(a){
  case "new-vehicle":editVehicle();break;
  case "edit-vehicle":editVehicle(db().vehicles.find(v=>v.id===id));break;
  case "export":{const blob=new Blob([exportData()],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`delivery-master-respaldo-${new Date().toISOString().slice(0,10)}.json`;link.click();URL.revokeObjectURL(url);toast("Respaldo preparado.");break}
- case "import":{const input=document.querySelector("#importFile"),file=input?.files?.[0];if(!file){toast("Selecciona primero un archivo JSON.");break}const reader=new FileReader();reader.onload=()=>{try{importData(JSON.parse(reader.result));render();toast("Respaldo importado correctamente.")}catch(e){toast(e.message||"No se pudo importar el archivo.")}};reader.readAsText(file);break}
+ 
  
  }
 }

@@ -290,7 +290,7 @@ function orderCards(items){
 }
 function dispatch(){
  if(sessionAccessToken&&adminSessionUser){
-  const s=remoteOpsSnapshot||{},orders=(s.orders||[]).filter(o=>o.source_order_snapshot?.jazbelx_record_classification!=="test"),riders=s.riders||[],offers=s.offers||[];
+  const s=remoteOpsSnapshot||{},orders=(s.orders||[]).filter(o=>o.source_order_snapshot?.jazbelx_record_classification!=="test"),visibleOrderIds=new Set(orders.map(o=>String(o.id))),riders=s.riders||[],offers=(s.offers||[]).filter(o=>visibleOrderIds.has(String(o.order_id||o.order?.id||"")));
   const queue=orders.filter(o=>["pending","scheduled","searching_rider","ready","assigned","picked_up","on_route"].includes(o.status));
   const available=riders.filter(r=>r.operational_available===true);
   const rows=queue.map(o=>row([esc(o.order_code||o.id),pill(o.status||"—",statusClass(o.status)),esc(o.assigned_rider_id||"Sin asignar"),o.requested_at?new Date(o.requested_at).toLocaleString("es-MX"):"—",["pending","scheduled","searching_rider","ready"].includes(o.status)&&!o.assigned_rider_id?`<button class="btn small" data-action="remote-dispatch" data-id="${esc(o.id)}">Asignar repartidor</button>`:"—"]));
@@ -352,7 +352,7 @@ async function refreshAdminLiveMap(force=false){
    const payload=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(payload.message||payload.error||"No se pudieron consultar ubicaciones GPS.");
    const snapshot=remoteOpsSnapshot||{};
-   await mountAdminMap({locations:payload.locations||[],orders:(snapshot.orders||[]).filter(o=>!["delivered","completed","cancelled"].includes(o.status))});
+   await mountAdminMap({locations:payload.locations||[],orders:(snapshot.orders||[]).filter(o=>o.source_order_snapshot?.jazbelx_record_classification!=="test"&&!["delivered","completed","cancelled"].includes(o.status))});
    const count=document.getElementById("saAdminMapCount");
    if(count){const locations=payload.locations||[],recent=locations.filter(x=>x.is_recent!==false).length,stale=locations.length-recent;count.textContent=recent+" repartidor(es) en vivo"+(stale?" · "+stale+" última(s) ubicación(es) sin señal":"") ;}
    requestAnimationFrame(()=>{const mapEl=document.getElementById("saAdminMap");if(mapEl){mapEl.style.height="420px";mapEl.style.minHeight="420px";mapEl.style.display="block";}});
@@ -384,7 +384,7 @@ function merchants(){
 }
 function vehicles(){
  if(!sessionAccessToken||!adminSessionUser)return remoteOperationsPanel();
- const rows=(remoteOpsSnapshot?.vehicles||[]).map(v=>row([esc(v.rider_id||"—"),esc(v.vehicle_type||"—"),esc(v.make||"—"),esc(v.model||"—"),esc(v.registration_number||"—"),esc(v.status||"—")]));
+ const riders=remoteOpsSnapshot?.riders||[],rows=(remoteOpsSnapshot?.vehicles||[]).map(v=>row([esc(riders.find(r=>r.id===v.rider_id)?.legal_name||v.rider_id||"—"),esc(v.vehicle_type||"—"),esc(v.make||"—"),esc(v.model||"—"),esc(v.registration_number||"—"),esc(v.status||"—")]));
  return `${intro("Vehículos registrados","Datos consultados desde Supabase; no se muestran vehículos locales de demostración.")}${table(["ID repartidor","Tipo","Marca","Modelo","Placa","Estado"],rows)||'<div class="panel empty">No hay vehículos remotos disponibles.</div>'}`;
 }
 function activity(){

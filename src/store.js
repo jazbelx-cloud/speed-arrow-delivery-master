@@ -1,28 +1,10 @@
 const KEY="jazbelx_delivery_master_02";
 const seed={
   meta:{version:"0.2",seeded:true,supabasePublicConfig:{url:"https://vznwhugakgeqxruhjldn.supabase.co",anonKey:"sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"}},
-  orders:[
-    {id:"SA-2601",merchantId:"COM-001",customer:"María G.",phone:"",origin:"Rice Box Centro",destination:"Centro, Ciudad Obregón",notes:"",amount:185,status:"preparing",riderId:"",createdAt:"2026-11-28T12:42:00.000Z"},
-    {id:"SA-2602",merchantId:"COM-002",customer:"Carlos R.",phone:"",origin:"Ja&Be Norte",destination:"Norte, Ciudad Obregón",notes:"",amount:240,status:"assigned",riderId:"RD-002",createdAt:"2026-11-28T12:38:00.000Z"},
-    {id:"SA-2603",merchantId:"COM-003",customer:"Andrea L.",phone:"",origin:"Café Nómada",destination:"Centro, Ciudad Obregón",notes:"",amount:128,status:"on_route",riderId:"RD-002",createdAt:"2026-11-28T12:31:00.000Z"}
-  ],
-  riders:[
-    {id:"RD-001",name:"Luis Alberto",phone:"",vehicleId:"VH-01",status:"available",active:true},
-    {id:"RD-002",name:"Mariana Soto",phone:"",vehicleId:"VH-02",status:"busy",active:true},
-    {id:"RD-003",name:"José Manuel",phone:"",vehicleId:"VH-03",status:"available",active:true},
-    {id:"RD-004",name:"Carlos Vega",phone:"",vehicleId:"VH-04",status:"offline",active:true}
-  ],
-  merchants:[
-    {id:"COM-001",name:"Rice Box Centro",type:"Restaurante",zone:"Centro",address:"Ciudad Obregón",active:true},
-    {id:"COM-002",name:"Ja&Be Norte",type:"Bebidas",zone:"Norte",address:"Ciudad Obregón",active:true},
-    {id:"COM-003",name:"Café Nómada",type:"Restaurante",zone:"Centro",address:"Ciudad Obregón",active:true}
-  ],
-  vehicles:[
-    {id:"VH-01",type:"Motocicleta",plate:"",capacity:"Ligera",status:"available"},
-    {id:"VH-02",type:"Motocicleta",plate:"",capacity:"Ligera",status:"busy"},
-    {id:"VH-03",type:"Automóvil",plate:"",capacity:"Mediana",status:"available"},
-    {id:"VH-04",type:"Bicicleta",plate:"",capacity:"Ligera",status:"maintenance"}
-  ],
+  orders:[],
+  riders:[],
+  merchants:[],
+  vehicles:[],
   activity:[],
   notifications:[],
   syncOutbox:[],
@@ -33,7 +15,7 @@ function clone(x){return JSON.parse(JSON.stringify(x))}
 export function load(){
   try{
     const raw=localStorage.getItem(KEY);
-    if(raw){state=JSON.parse(raw);state.meta=state.meta||{};if(!state.meta.supabasePublicConfig?.url||!state.meta.supabasePublicConfig?.anonKey)state.meta.supabasePublicConfig={url:"https://vznwhugakgeqxruhjldn.supabase.co",anonKey:"sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"};if(!Array.isArray(state.notifications))state.notifications=[];if(!Array.isArray(state.syncOutbox))state.syncOutbox=[];if(!Array.isArray(state.dispatchPlans))state.dispatchPlans=[];return state}
+    if(raw){state=JSON.parse(raw);state.meta=state.meta||{};if(!state.meta.supabasePublicConfig?.url||!state.meta.supabasePublicConfig?.anonKey)state.meta.supabasePublicConfig={url:"https://vznwhugakgeqxruhjldn.supabase.co",anonKey:"sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ"};if(!Array.isArray(state.notifications))state.notifications=[];if(!Array.isArray(state.syncOutbox))state.syncOutbox=[];if(!Array.isArray(state.dispatchPlans))state.dispatchPlans=[];const demoRiderIds=new Set(["RD-001","RD-002","RD-003","RD-004"]),demoMerchantIds=new Set(["COM-001","COM-002","COM-003","COM-004"]),demoVehicleIds=new Set(["VH-01","VH-02","VH-03","VH-04"]),demoOrderIds=new Set(["SA-2601","SA-2602","SA-2603"]);state.orders=(state.orders||[]).filter(x=>!demoOrderIds.has(x.id));state.riders=(state.riders||[]).filter(x=>!demoRiderIds.has(x.id));state.merchants=(state.merchants||[]).filter(x=>!demoMerchantIds.has(x.id));state.vehicles=(state.vehicles||[]).filter(x=>!demoVehicleIds.has(x.id));if(state.meta.demoCleanupVersion!=="20261219-v1"){state.meta.demoCleanupVersion="20261219-v1";save()}return state}
   }catch(e){console.warn("No se pudo leer almacenamiento local",e)}
   state=clone(seed);save();return state;
 }

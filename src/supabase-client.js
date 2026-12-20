@@ -216,6 +216,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
         catch (error) { return [key, [], String(error?.message || error)]; }
       }));
       const snapshot = Object.fromEntries(results.map(([key,data]) => [key,data]));
+      snapshot.unavailable = Object.fromEntries(results.filter(([, ,error]) => error).map(([key,,error]) => [key,error]));
       try {
         const offerData = await request("/functions/v1/delivery-assignment-offer", {
           method: "POST", body: JSON.stringify({ action: "admin_overview" })

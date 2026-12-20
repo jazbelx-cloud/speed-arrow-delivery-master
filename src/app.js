@@ -10,7 +10,7 @@ import {normalizeSupabaseConfig,createDeliverySupabaseAdapter} from "./supabase-
 import {mountAdminMap} from "./live-map.js?v=20261219-admin-map-destination-fix-1";
 load();
 const app=document.querySelector("#app"),pageTitle=document.querySelector("#pageTitle"),modalRoot=document.querySelector("#modalRoot"),toastEl=document.querySelector("#toast");
-let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,remoteSupportSnapshot=null,remoteAdminNotifications=[],selectedSupportFilter="all",selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
+let currentView="overview",toastTimer,adminMapLastRefresh=0,adminMapLoading=null,adminRefreshTimer=null,adminSessionRefreshTimer=null,adminRefreshToken="",adminSessionExpiresAt=0,adminRenewPromise=null,adminRestorePromise=null,selectedRiderId="",sessionAccessToken="",remoteRiderOffers=[],remoteDispatchMonitor={},remoteRiderApplications=[],remoteOpsSnapshot=null,remoteOpsLoading=false,remoteOpsError="",remoteIntegrationSnapshot=null,remoteReferralSnapshot=null,remoteReferralEvents=null,remoteSettlementSnapshot=null,remoteSupportSnapshot=null,remoteAdminNotifications=[],selectedSupportFilter="all",selectedReferralId="",referralFilter="all",riderApplicationFilter="all",adminSessionUser=null,modalCompletionToast="Cambios guardados en este dispositivo.";
 const groupingResults=new Map();
 const money=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -266,6 +266,8 @@ function createIntegratedMerchant(){
 
 function remoteOperationsPanel(){
  if(!sessionAccessToken||!adminSessionUser)return `<div class="panel"><h3>Centro operativo · datos reales</h3><p class="muted">Inicia sesión como administrador para consultar los registros reales de Supabase.</p><button class="btn" data-action="admin-login">Conectar panel live</button></div>`;
+ if(remoteOpsLoading&&!remoteOpsSnapshot)return `<div class="panel"><h3>Conectando con el servidor…</h3><p class="muted">Sesión autenticada. Consultando pedidos, repartidores, vehículos y señales GPS en Supabase.</p><div class="notice">Los indicadores aparecerán cuando termine la consulta.</div></div>`;
+ if(remoteOpsError&&!remoteOpsSnapshot)return `<div class="panel"><h3>No se pudieron cargar los datos operativos</h3><p class="muted">${esc(remoteOpsError)}</p><button class="btn" data-action="admin-refresh">Reintentar consulta</button></div>`;
  const s=remoteOpsSnapshot||{},riders=s.riders||[],orders=(s.orders||[]).filter(o=>o.source_order_snapshot?.jazbelx_record_classification!=="test"),routes=s.routes||[],offers=s.offers||[];
  const activeOrders=orders.filter(o=>!["delivered","cancelled","completed"].includes(o.status));
  const availableRiders=riders.filter(r=>r.operational_available===true);
@@ -321,7 +323,23 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&adminRefr
 window.addEventListener("pageshow",()=>{if(adminRefreshToken&&!sessionAccessToken)restoreAdminSession();else if(adminRefreshToken&&adminSessionExpiresAt&&adminSessionExpiresAt-Date.now()<2*60*1000)renewAdminSession().catch(()=>toast("Reconectando sesión; no se cerró."))});
 async function adminLogin(){
  const cfg=db().meta?.supabasePublicConfig;if(!cfg?.url||!cfg?.anonKey){toast("Configura primero Supabase.");return}
- openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{try{const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});const signed=await anonAdapter.signIn(f);sessionAccessToken=signed.accessToken;adminRefreshToken=signed.refreshToken||"";adminSessionExpiresAt=Number(signed.expiresAt||0)*1000;const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();saveAdminSession();scheduleAdminSessionRefresh();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(await adapter.loadOperationalSnapshot());startAdminAutoRefresh();refreshAdminNotifications({silent:true});render();toast(`Acceso autenticado: ${adminSessionUser.email||adminSessionUser.userId}`);return ""}catch(error){clearAdminSession();return `No se pudo validar acceso de propietario: ${error.message||error}`}});
+ openModal("Acceso administrativo SPEED ARROW","Inicia sesión con la cuenta propietaria. La contraseña no se almacena y el token vive solo en memoria.",[{name:"email",label:"Correo del propietario",type:"email",required:true},{name:"password",label:"Contraseña",type:"password",required:true}],{},async f=>{
+  try{
+   const anonAdapter=createDeliverySupabaseAdapter({config:cfg,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+   const signed=await anonAdapter.signIn(f);
+   sessionAccessToken=signed.accessToken;adminRefreshToken=signed.refreshToken||"";adminSessionExpiresAt=Number(signed.expiresAt||0)*1000;
+   const adapter=createDeliverySupabaseAdapter({config:cfg,accessToken:sessionAccessToken});
+   adminSessionUser=await adapter.verifySession();saveAdminSession();scheduleAdminSessionRefresh();
+   remoteOpsSnapshot=null;remoteOpsError="";remoteOpsLoading=true;render();
+   try{
+    const [result,snapshot]=await Promise.all([adapter.listRiderApplications(riderApplicationFilter),adapter.loadOperationalSnapshot()]);
+    remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(snapshot);remoteOpsError="";
+    startAdminAutoRefresh();refreshAdminNotifications({silent:true});render();toast("Sesión autenticada y datos operativos cargados.");return "";
+   }catch(dataError){
+    remoteOpsLoading=false;remoteOpsError=dataError?.message||String(dataError);render();startAdminAutoRefresh();return "";
+   }
+  }catch(error){clearAdminSession();return `No se pudo iniciar sesión: ${error.message||error}`;}
+ });
 }
 async function enrichAdminGpsSnapshot(snapshot){
  if(!snapshot||!sessionAccessToken)return snapshot;
@@ -362,7 +380,23 @@ async function refreshAdminLiveMap(force=false){
  })();
  return adminMapLoading;
 }
-async function refreshAdminRiders(options={}){try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});adminSessionUser=await adapter.verifySession();const result=await adapter.listRiderApplications(riderApplicationFilter);remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(await adapter.loadOperationalSnapshot());if(["riders","orders","dispatch","vehicles","merchants"].includes(currentView))render();else if(currentView==="overview")refreshAdminLiveMap(true);if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`)}catch(error){if(!options.silent)toast(`El servidor denegó la consulta: ${error.message||error}`)}}
+async function refreshAdminRiders(options={}){
+ if(!sessionAccessToken||!adminSessionUser)return;
+ remoteOpsLoading=true;remoteOpsError="";
+ if(!remoteOpsSnapshot&&currentView==="overview")render();
+ try{
+  const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});
+  adminSessionUser=await adapter.verifySession();
+  const [result,snapshot]=await Promise.all([adapter.listRiderApplications(riderApplicationFilter),adapter.loadOperationalSnapshot()]);
+  remoteRiderApplications=result?.applications||[];remoteOpsSnapshot=await enrichAdminGpsSnapshot(snapshot);remoteOpsError="";
+  if(["riders","orders","dispatch","vehicles","merchants","overview"].includes(currentView))render();
+  if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`);
+ }catch(error){
+  remoteOpsError=error?.message||String(error);
+  if(!remoteOpsSnapshot||["overview","orders","dispatch","riders","vehicles","merchants"].includes(currentView))render();
+  if(!options.silent)toast(`Falló la consulta operativa: ${remoteOpsError}`);
+ }finally{remoteOpsLoading=false;}
+}
 async function decideAdminRider(riderId,decision){
  const execute=async reason=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();const result=await adapter.reviewRiderApplication({riderId,decision,reason});toast(decision==="approve"?"Solicitud aprobada; vehículo habilitado en servidor.":"Solicitud rechazada y motivo auditado en servidor.");await refreshAdminRiders();return result}catch(error){toast(`El servidor no confirmó la decisión: ${error.message||error}`)}};
  if(decision==="approve"){if(!confirm("¿Aprobar esta solicitud y habilitar su vehículo para rutas?"))return;await execute(null);return}

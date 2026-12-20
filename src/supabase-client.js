@@ -208,7 +208,7 @@ export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl =
       const paths = {
         riders: "/rest/v1/riders?select=id,legal_name,phone,onboarding_status,availability_status,created_at&order=created_at.desc&limit=100",
         vehicles: "/rest/v1/vehicles?select=id,rider_id,vehicle_type,registration_number,make,model,max_payload_kg,status,route_enabled&order=created_at.desc&limit=100",
-        orders: "/rest/v1/delivery_orders?select=id,order_code,status,delivery_mode,service_type,recipient_name,recipient_phone,pickup_address,delivery_address,assigned_rider_id,assigned_vehicle_id,scheduled_at,requested_at,price_total_cents,price_currency,updated_at&order=requested_at.desc&limit=100",
+        orders: "/rest/v1/delivery_orders?select=id,order_code,status,delivery_mode,service_type,recipient_name,recipient_phone,pickup_address,delivery_address,assigned_rider_id,assigned_vehicle_id,scheduled_at,requested_at,price_total_cents,price_currency,source_order_snapshot,updated_at&order=requested_at.desc&limit=100",
         routes: "/rest/v1/delivery_routes?select=id,route_code,status,rider_id,total_orders,updated_at&order=created_at.desc&limit=100",
       };
       const results = await Promise.all(Object.entries(paths).map(async ([key,path]) => {

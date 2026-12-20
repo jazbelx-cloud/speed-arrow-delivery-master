@@ -1,57 +1,52 @@
-/* SPEED ARROW merchant portal — independent pedidos.ofertzone.com */
+/* SPEED ARROW merchant portal — persistent, refreshable merchant session */
 const API = "https://vznwhugakgeqxruhjldn.supabase.co/functions/v1/speed-arrow-merchant-portal";
 const $ = (id) => document.getElementById(id);
-let sessionToken = sessionStorage.getItem("sa_portal_session") || "";
-let refreshToken = sessionStorage.getItem("sa_portal_refresh") || "";
-let sessionExpiresAt = Number(sessionStorage.getItem("sa_portal_expiry") || 0);
-let selectedLocationId = sessionStorage.getItem("sa_portal_location") || "";
+const SESSION_KEYS = ["sa_portal_session","sa_portal_refresh","sa_portal_expiry","sa_portal_location"];
+function readPersistent(key) {
+  const saved = localStorage.getItem(key);
+  if (saved) return saved;
+  const legacy = sessionStorage.getItem(key);
+  if (legacy) localStorage.setItem(key, legacy);
+  sessionStorage.removeItem(key);
+  return legacy || "";
+}
+let sessionToken = readPersistent("sa_portal_session");
+let refreshToken = readPersistent("sa_portal_refresh");
+let sessionExpiresAt = Number(readPersistent("sa_portal_expiry") || 0);
+let selectedLocationId = readPersistent("sa_portal_location");
 let activeLocations = [];
 let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
 
 async function refreshSession() {
-  if (!refreshToken) throw new Error("La sesión venció. Inicia sesión nuevamente.");
-  const response = await fetch(API, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({ action: "refresh", refresh_token: refreshToken }),
-  });
+  if (!refreshToken) throw new Error("La sesión no tiene un token de renovación. Inicia sesión una vez más.");
+  let response;
+  try {
+    response = await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ action: "refresh", refresh_token: refreshToken }),
+    });
+  } catch {
+    throw new Error("No hay conexión para renovar tu sesión. Conservamos tu acceso; vuelve a intentarlo con internet.");
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token || !data.refresh_token) {
-    logout();
-    throw new Error("La sesión venció. Inicia sesión nuevamente.");
+    if (response.status === 401) logout();
+    throw new Error(data.error || "No se pudo renovar la sesión. Comprueba tu conexión e inténtalo de nuevo.");
   }
   saveSession(data);
 }
 function saveSession(data) {
+  if (!data?.access_token || !data?.refresh_token) throw new Error("La respuesta de acceso no contiene una sesión completa.");
   sessionToken = data.access_token;
   refreshToken = data.refresh_token;
   sessionExpiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000;
-  sessionStorage.setItem("sa_portal_session", sessionToken);
-  sessionStorage.setItem("sa_portal_refresh", refreshToken);
-  sessionStorage.setItem("sa_portal_expiry", String(sessionExpiresAt));
-}
-async function call(action, payload = {}, retried = false) {
-  const headers = { "Content-Type": "application/json" };
-  if (!["login", "refresh", "request_activation_code", "complete_activation"].includes(action) && sessionToken) headers.Authorization = "Bearer " + sessionToken;
-  const response = await fetch(API, {
-    method: "POST",
-    headers,
-    cache: "no-store",
-    body: JSON.stringify({ action, ...( ["dashboard", "quote", "create_order"].includes(action) && selectedLocationId ? { location_id: selectedLocationId } : {}), ...payload }),
-  });
-  const data = await response.json().catch(() => ({ error: "Respuesta inválida del servidor" }));
-  if (response.status === 401 && action !== "login" && action !== "refresh" && !retried && refreshToken) {
-    await refreshSession();
-    return call(action, payload, true);
-  }
-  if (!response.ok) {
-    if (response.status === 401 && action !== "login") logout();
-    throw new Error(data.error || "No fue posible completar la solicitud");
-  }
-  return data;
+  localStorage.setItem("sa_portal_session", sessionToken);
+  localStorage.setItem("sa_portal_refresh", refreshToken);
+  localStorage.setItem("sa_portal_expiry", String(sessionExpiresAt));
 }
 function money(cents, currency = "MXN") {
   return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(Number(cents || 0) / 100);
@@ -131,7 +126,7 @@ function renderLocations(locations) {
   if (!locations?.length) return;
   selectedLocationId = locations.some((l) => l.id === previous) ? previous : locations[0].id;
   select.value = selectedLocationId;
-  sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  localStorage.setItem("sa_portal_location", selectedLocationId);
   select.disabled = locations.length < 2;
   renderPickupAddress();
 }
@@ -198,10 +193,8 @@ function logout() {
   selectedLocationId = "";
   activeQuote = null;
   knownOrderStates.clear();
-  sessionStorage.removeItem("sa_portal_session");
-  sessionStorage.removeItem("sa_portal_refresh");
-  sessionStorage.removeItem("sa_portal_expiry");
-  sessionStorage.removeItem("sa_portal_location");
+  SESSION_KEYS.forEach((key) => localStorage.removeItem(key));
+  SESSION_KEYS.forEach((key) => sessionStorage.removeItem(key));
   $("appView").hidden = true;
   $("loginView").hidden = false;
 }
@@ -389,7 +382,7 @@ $("refreshBtn").addEventListener("click", () => loadDashboard().catch((error) =>
 $("logoutBtn").addEventListener("click", logout);
 $("branchSelect")?.addEventListener("change", async () => {
   selectedLocationId = $("branchSelect").value;
-  sessionStorage.setItem("sa_portal_location", selectedLocationId);
+  localStorage.setItem("sa_portal_location", selectedLocationId);
   renderPickupAddress();
   renderPickupAddress();
   await loadDashboard().catch((error) => showError("deliveryError", error));
@@ -398,4 +391,29 @@ if ("Notification" in window && Notification.permission === "default") {
   // Permission is requested only after a signed-in merchant explicitly opts in.
   $("enableNotificationsBtn")?.addEventListener("click", () => Notification.requestPermission());
 }
-if (sessionToken) enter();
+async function restorePersistentSession() {
+  if (!refreshToken) {
+    if (sessionToken && sessionExpiresAt > Date.now()) { enter(); return; }
+    logout();
+    return;
+  }
+  try {
+    if (!sessionToken || !sessionExpiresAt || sessionExpiresAt - Date.now() < 5 * 60 * 1000) await refreshSession();
+    enter();
+  } catch (error) {
+    if (sessionToken && sessionExpiresAt > Date.now()) {
+      enter();
+      showError("deliveryError", error);
+    } else {
+      $("loginView").hidden = false;
+      $("appView").hidden = true;
+      showError("loginError", error);
+    }
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && refreshToken && sessionExpiresAt - Date.now() < 5 * 60 * 1000) {
+    refreshSession().then(loadDashboard).catch((error) => showError("deliveryError", error));
+  }
+});
+restorePersistentSession();

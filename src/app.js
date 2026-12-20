@@ -696,10 +696,10 @@ async function payDeliveryAccrual(id,riderId){
 function handleAction(a){
  const id=a.dataset.id;
  switch(a.dataset.action){
- case "new-order":newOrder();break;
- case "edit-order":newOrder(db().orders.find(o=>o.id===id));break;
- case "advance-order":advanceOrder(id);break;
- case "assign-order":if(sessionAccessToken&&adminSessionUser){(async()=>{try{const adapter=createDeliverySupabaseAdapter({config:db().meta.supabasePublicConfig,accessToken:sessionAccessToken});await adapter.verifySession();let snapshot=remoteOpsSnapshot;if(!snapshot?.orders?.length)snapshot=await adapter.loadOperationalSnapshot();const remoteOrder=(snapshot?.orders||[]).find(o=>o.id===id||o.order_code===id);if(!remoteOrder){toast("El pedido no aparece en Supabase. Actualiza los datos; no se usará la lista local para asignarlo.");remoteOpsSnapshot=snapshot||remoteOpsSnapshot;return;}dispatchRemoteOrder(remoteOrder.id);}catch(error){toast("No se pudo localizar el pedido remoto: "+(error.message||error));}})();}else assignOrder(id);break;
+
+
+
+ case "assign-order":if(sessionAccessToken&&adminSessionUser)dispatchRemoteOrder(id);else toast("Inicia sesión administrativa para operar pedidos reales.");break;
  case "remote-dispatch":dispatchRemoteOrder(id);break;
  case "rider-reject":reassignAfterRiderRejection(id);break;
  case "rider-accept":acceptRiderAssignment(id);break;
@@ -711,13 +711,13 @@ function handleAction(a){
  case "supabase-config":configureSupabase();break;
  case "supabase-sync":connectAndSync();break;
  case "supabase-clear-session":clearAdminSession();render();toast("Token eliminado de la memoria de esta página.");break;
- case "prepare-sequence":prepareCandidateSequence(id);break;
- case "publish-remote-sequence":publishRemoteSequence(id);break;
- case "advance-local-offer":advanceLocalOffer(id);break;
- case "export-sync":{const blob=new Blob([JSON.stringify(exportSyncBatch(db()),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`delivery-sync-batch-${new Date().toISOString().slice(0,10)}.json`;link.click();URL.revokeObjectURL(url);toast("Lote de eventos pendiente exportado.");break}
+
+
+
+
  case "mark-notifications-read":update(s=>markAllNotificationsRead(s));render();toast("Notificaciones marcadas como leídas.");break;
- case "evaluate-group":evaluateGrouping(a.dataset.a,a.dataset.b,a.dataset.rider);break;
- case "approve-group":approveGrouping(a.dataset.a,a.dataset.b,a.dataset.rider);break;
+
+
  case "route-test":testRouteProvider();break;
  case "remote-rider-register":registerRiderOnline();break;
  case "admin-login":adminLogin();break;
@@ -741,14 +741,14 @@ function handleAction(a){
  case "issue-integrated-credential":issueIntegratedCredential(id,a.dataset.merchantId,a.dataset.name);break;
  case "admin-logout":clearAdminSession();render();toast("Sesión administrativa cerrada en esta página.");break;
  case "review-rider":decideAdminRider(id,a.dataset.decision);break;
- case "new-rider":editRider();break;
- case "edit-rider":editRider(db().riders.find(r=>r.id===id));break;
- case "toggle-rider":update(s=>{const r=s.riders.find(x=>x.id===id);r.active=!r.active;if(!r.active)r.status="offline";addActivity(s,`Repartidor ${id} ${r.active?"activado":"suspendido"}`,r.name)});render();toast("Estado del repartidor actualizado.");break;
- case "rider-status":{const r=db().riders.find(x=>x.id===id);if(!r)return;const opts=[{value:"available",label:"Disponible"},{value:"offline",label:"Desconectado"},{value:"busy",label:"Ocupado"}];openModal("Disponibilidad del repartidor",r.name,[{name:"status",label:"Estado",options:opts}],{status:r.status},f=>{if(f.status==="available"&&!r.active)return "El perfil está suspendido.";if(f.status==="available"&&r.vehicleId&&!db().vehicles.some(v=>v.id===r.vehicleId&&v.status==="available"))return "El vehículo asignado no está disponible.";update(s=>{const x=s.riders.find(y=>y.id===id);x.status=f.status;addActivity(s,`Disponibilidad de ${id} actualizada`,f.status)});return ""});break}
- case "new-merchant":editMerchant();break;
- case "edit-merchant":editMerchant(db().merchants.find(m=>m.id===id));break;
- case "new-vehicle":editVehicle();break;
- case "edit-vehicle":editVehicle(db().vehicles.find(v=>v.id===id));break;
+
+
+
+
+
+
+
+
  case "export":{const blob=new Blob([exportData()],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`delivery-master-respaldo-${new Date().toISOString().slice(0,10)}.json`;link.click();URL.revokeObjectURL(url);toast("Respaldo preparado.");break}
  
  

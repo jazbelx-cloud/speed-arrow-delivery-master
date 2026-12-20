@@ -422,6 +422,11 @@ function vehicles(){
  const riders=remoteOpsSnapshot?.riders||[],rows=(remoteOpsSnapshot?.vehicles||[]).map(v=>row([esc(riders.find(r=>r.id===v.rider_id)?.legal_name||v.rider_id||"—"),esc(v.vehicle_type||"—"),esc(v.make||"—"),esc(v.model||"—"),esc(v.registration_number||"—"),esc(v.status||"—")]));
  return `${intro("Vehículos registrados","Datos consultados desde Supabase; no se muestran vehículos locales de demostración.")}${table(["ID repartidor","Tipo","Marca","Modelo","Placa","Estado"],rows)||'<div class="panel empty">No hay vehículos remotos disponibles.</div>'}`;
 }
+function notifications(){
+ const items=(db().notifications||[]).filter(n=>n.recipientType==="operator").sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+ const rows=items.map(n=>row([esc(n.title||"Notificación"),esc(n.message||"—"),n.readAt?pill("Leída","green"):pill("Sin leer","amber"),n.createdAt?new Date(n.createdAt).toLocaleString("es-MX"):"—",n.readAt?"—":'<button class="btn secondary small" data-action="mark-notification-read" data-id="'+esc(n.id)+'">Marcar leída</button>']));
+ return `${intro("Notificaciones","Avisos operativos almacenados en este dispositivo.")}<div class="panel"><div class="record-head"><p class="muted">${items.filter(n=>!n.readAt).length} sin leer · ${items.length} en total</p><button class="btn secondary small" data-action="mark-notifications-read">Marcar todas como leídas</button></div>${table(["Aviso","Detalle","Estado","Fecha","Acción"],rows)}</div>`;
+}
 function activity(){
  return `${intro("Registro de actividad","Historial local de cambios realizados desde este navegador.")}<div class="panel">${db().activity.map(a=>`<div class="activity-item"><strong>${esc(a.title)}</strong><p>${esc(a.detail)}</p><time>${new Date(a.at).toLocaleString("es-MX")}</time></div>`).join("")||'<div class="empty">Todavía no hay actividad registrada.</div>'}</div>`;
 }

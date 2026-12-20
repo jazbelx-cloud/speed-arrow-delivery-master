@@ -393,6 +393,7 @@ async function refreshAdminRiders(options={}){
   if(!options.silent)toast(`${remoteRiderApplications.length} solicitudes consultadas.`);
  }catch(error){
   remoteOpsError=error?.message||String(error);
+  remoteOpsLoading=false;
   if(!remoteOpsSnapshot||["overview","orders","dispatch","riders","vehicles","merchants"].includes(currentView))render();
   if(!options.silent)toast(`Falló la consulta operativa: ${remoteOpsError}`);
  }finally{remoteOpsLoading=false;}

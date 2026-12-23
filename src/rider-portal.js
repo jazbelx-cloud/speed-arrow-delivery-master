@@ -79,7 +79,7 @@ window.__saRestoreNativeSession=function(raw){
  }catch(error){console.warn("No se pudo restaurar la sesión nativa SPEED ARROW:",error)}
  startPortalInit();
 };
-if(!nativeRestoreReady){nativeRestoreTimer=setTimeout(()=>{if(nativeRestoreReady)return;nativeRestoreReady=true;if(accessToken)syncNativeRiderSession();startPortalInit();},2500);}
+if(!nativeRestoreReady){nativeRestoreTimer=setTimeout(()=>{if(nativeRestoreReady)return;nativeRestoreReady=true;if(accessToken)syncNativeRiderSession();startPortalInit();},8500);}
 function clearRiderSession(){
  accessToken="";
  sessionStorage.removeItem("speed_arrow_rider_token");

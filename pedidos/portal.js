@@ -19,6 +19,29 @@ let activeQuote = null;
 let refreshTimer = null;
 let knownOrderStates = new Map();
 
+async function call(action, payload = {}) {
+  const headers = { "Content-Type": "application/json", Accept: "application/json" };
+  if (sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  const requestBody = { ...payload, action };
+  if (selectedLocationId && !Object.prototype.hasOwnProperty.call(requestBody, "location_id")) {
+    requestBody.location_id = selectedLocationId;
+  }
+  let response;
+  try {
+    response = await fetch(API, {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      body: JSON.stringify(requestBody),
+    });
+  } catch {
+    throw new Error("No se pudo conectar con SPEED ARROW. Comprueba tu conexión e inténtalo de nuevo.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "PORTAL_REQUEST_FAILED");
+  return data;
+}
+
 async function refreshSession() {
   if (!refreshToken) throw new Error("La sesión no tiene un token de renovación. Inicia sesión una vez más.");
   let response;

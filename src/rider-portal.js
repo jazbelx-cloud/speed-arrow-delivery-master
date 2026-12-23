@@ -1,6 +1,6 @@
-import {createDeliverySupabaseAdapter} from "./supabase-client.js?v=0.5.0";
-import {enableDeliveryPush} from "./push-client.js?v=0.5.0";
-import {mountRiderMap} from "./live-map.js?v=0.5.0";
+import {createDeliverySupabaseAdapter} from "./supabase-client.js?v=0.5.1";
+import {enableDeliveryPush} from "./push-client.js?v=0.5.1";
+import {mountRiderMap} from "./live-map.js?v=0.5.1";
 const SUPABASE_URL="https://vznwhugakgeqxruhjldn.supabase.co";
 const SUPABASE_PUBLIC_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ";
 const STORE_KEY="jazbelx_delivery_master_02",root=document.querySelector("#riderPortal");

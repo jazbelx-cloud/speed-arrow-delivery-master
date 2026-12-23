@@ -204,7 +204,19 @@ class MainActivity : Activity() {
                 val page = try { Uri.parse(url) } catch (_: Exception) { return }
                 if (!isTrustedPortal(page)) return
                 val payload = try { SecureSessionStore.read(applicationContext)?.toString() ?: "" } catch (_: Exception) { "" }
-                view.evaluateJavascript("window.__saRestoreNativeSession && window.__saRestoreNativeSession(${JSONObject.quote(payload)})", null)
+                // The portal script is an ES module and may finish loading after onPageFinished.
+                // Retry the bridge callback instead of silently losing the native session restore.
+                val quotedPayload = JSONObject.quote(payload)
+                val restoreScript = """
+                    (function retryNativeRestore(attempt) {
+                      if (typeof window.__saRestoreNativeSession === 'function') {
+                        window.__saRestoreNativeSession($quotedPayload);
+                        return;
+                      }
+                      if (attempt < 80) setTimeout(function() { retryNativeRestore(attempt + 1); }, 100);
+                    })(0);
+                """.trimIndent()
+                view.evaluateJavascript(restoreScript, null)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

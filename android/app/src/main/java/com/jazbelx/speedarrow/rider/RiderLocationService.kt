@@ -11,6 +11,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -22,9 +23,15 @@ class RiderLocationService : Service(), LocationListener {
     private lateinit var queue: RiderLocationQueue
     private val worker = Executors.newSingleThreadExecutor()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        cpuWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SPEED_ARROW:RiderLocation").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
         queue = RiderLocationQueue(applicationContext)
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
@@ -144,6 +151,8 @@ class RiderLocationService : Service(), LocationListener {
             networkCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
         } catch (_: Exception) {}
         worker.shutdown()
+        try { if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release() } catch (_: Exception) {}
+        cpuWakeLock = null
         super.onDestroy()
     }
 

@@ -7,7 +7,7 @@ android {
  compileSdk = 35
  defaultConfig {
   applicationId = "com.jazbelx.speedarrow.rider"
-  minSdk = 24; targetSdk = 35; versionCode = 7; versionName = "0.5.2"
+  minSdk = 24; targetSdk = 35; versionCode = 8; versionName = "0.5.3"
   buildConfigField("String", "MAPBOX_PUBLIC_TOKEN", "\"$riderMapboxToken\"")
  }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

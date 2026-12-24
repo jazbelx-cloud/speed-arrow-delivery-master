@@ -14,8 +14,8 @@ export function normalizeSupabaseConfig(input) {
 export function createDeliverySupabaseAdapter({ config, accessToken, fetchImpl = fetch }) {
   const safe = normalizeSupabaseConfig(config);
   const token = String(accessToken || "").trim();
-  if (!token || token.length < 30) throw new Error("Falta un token de sesión válido. El token no se guardará en el dispositivo.");
   async function request(path, options = {}) {
+    if (!token || token.length < 30) throw new Error("Inicia sesión para realizar esta operación.");
     const response = await fetchImpl(`${safe.url}${path}`, {
       ...options,
       headers: {

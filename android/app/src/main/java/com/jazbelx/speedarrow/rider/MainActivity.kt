@@ -2,12 +2,15 @@ package com.jazbelx.speedarrow.rider
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.*
+import java.net.HttpURLConnection
+import java.net.URL
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -263,6 +266,48 @@ class MainActivity : Activity() {
         setContentView(webView)
         if (!openLocalPortalFromIntent(intent)) webView.loadUrl(portalUrl)
         syncExistingSession()
+        checkForRiderUpdate()
+    }
+
+    private fun checkForRiderUpdate() {
+        Thread {
+            try {
+                val connection = (URL("https://raw.githubusercontent.com/jazbelx-cloud/speed-arrow-delivery-master/main/rider-version.json").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                val manifest = try {
+                    if (connection.responseCode !in 200..299) return@Thread
+                    JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                } finally { connection.disconnect() }
+                val latestCode = manifest.optInt("latestVersionCode", 0)
+                val minimumCode = manifest.optInt("minimumSupportedVersionCode", 0)
+                val latestName = manifest.optString("latestVersionName", "")
+                val downloadUrl = manifest.optString("downloadUrl", "")
+                if (latestCode <= BuildConfig.VERSION_CODE || latestCode <= 0 || !downloadUrl.startsWith("https://")) return@Thread
+                val mandatory = minimumCode > BuildConfig.VERSION_CODE
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val builder = AlertDialog.Builder(this)
+                        .setTitle(if (mandatory) "Actualización obligatoria" else "Nueva versión disponible")
+                        .setMessage(
+                            manifest.optString("message", "Hay una nueva versión de SPEED ARROW disponible.") +
+                                if (latestName.isNotBlank()) "\\n\\nVersión $latestName" else ""
+                        )
+                        .setPositiveButton("Actualizar ahora") { _, _ ->
+                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
+                            catch (_: Exception) { Toast.makeText(this, "No se pudo abrir la descarga. Inténtalo desde el navegador.", Toast.LENGTH_LONG).show() }
+                        }
+                    if (!mandatory) builder.setNegativeButton("Más tarde", null).setCancelable(true)
+                    else builder.setCancelable(false)
+                    builder.show()
+                }
+            } catch (_: Exception) {
+                // Offline or unavailable update service must never block rider sign-in or delivery.
+            }
+        }.start()
     }
 
     private fun syncExistingSession() {

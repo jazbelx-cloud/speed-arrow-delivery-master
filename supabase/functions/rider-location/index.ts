@@ -53,13 +53,22 @@ Deno.serve(async (req) => {
   // The staff RPC enforces platform_owner/platform_admin and organization scope.
   const { data:review, error:staffError } = await userClient.rpc('admin_list_rider_applications',{ p_status:'approved' })
   if (staffError || !review?.success) return json({ error:'ADMIN_PERMISSION_REQUIRED' },403)
-  const approvedIds = (review.applications || []).map((r: {rider_id:string})=>r.rider_id).filter(uuid)
+  const approved = (review.applications || []).filter((r: {rider_id:string})=>uuid(r.rider_id))
+  const approvedIds = approved.map((r: {rider_id:string})=>r.rider_id)
+  const names = new Map(approved.map((r: {rider_id:string,legal_name?:string})=>[r.rider_id,r.legal_name || 'Repartidor']))
   if (!approvedIds.length) return json({ locations:[], fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
+  const cutoff = Date.now() - 120000
   const { data:rows, error:readError } = await server.from('rider_live_locations')
     .select('rider_id,latitude,longitude,accuracy_meters,heading_degrees,speed_meters_per_second,captured_at,updated_at')
     .in('rider_id',approvedIds)
-    .gte('updated_at',new Date(Date.now()-120000).toISOString())
+    .gte('updated_at',new Date(cutoff).toISOString())
     .order('updated_at',{ascending:false}).limit(300)
   if (readError) return json({ error:'LOCATION_READ_FAILED' },500)
-  return json({ locations:rows || [], fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
+  const locations = (rows || []).map((row: Record<string,any>) => {
+    const timestamp = Date.parse(row.captured_at || row.updated_at || '')
+    const ageSeconds = Number.isFinite(timestamp) ? Math.max(0,Math.floor((Date.now()-timestamp)/1000)) : null
+    return { ...row, rider_name:names.get(row.rider_id) || 'Repartidor',
+      is_recent:ageSeconds !== null && ageSeconds <= 120, age_seconds:ageSeconds }
+  })
+  return json({ locations, fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
 })

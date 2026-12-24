@@ -42,6 +42,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate rider frontend JavaScript syntax
+        run: |
+          node --check src/rider-portal.js
+          node --check src/supabase-client.js
+          node --check src/push-client.js
+          node --check src/live-map.js
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:

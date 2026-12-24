@@ -8,7 +8,7 @@ let deferredInstallPrompt=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstallPrompt=event;const button=document.querySelector("#installRiderApp");if(button){button.disabled=false;button.textContent="Descargar app";button.dataset.ready="1";}});
 window.addEventListener("appinstalled",()=>{deferredInstallPrompt=null;const button=document.querySelector("#installRiderApp");if(button){button.textContent="App instalada";button.disabled=true;button.dataset.ready="0";}});
 let nativeAvailabilitySynced=false;
-let accessToken=sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=null,profile=null,profileVehicle=null,referralDashboard=null,financeData=null,currentTab="home",pendingOffers=[],activeDeliveries=[],supportTickets=[],supportLoading=false,busy=false,gpsWatchId=null,lastLocationSentAt=0,currentPosition=null,toastTimer=null,offerPollTimer=null,offersLoading=false,seenOfferIds=readSeenOfferIds(),offersInitialized=false,audioContext=null,sessionRefreshTimer=null,requestedOfferId=new URLSearchParams(location.search).get("offer")||"",requestedOrderId=new URLSearchParams(location.search).get("order")||"";
+let accessToken=localStorage.getItem("speed_arrow_rider_access_token")||sessionStorage.getItem("speed_arrow_rider_token")||"",adapter=null,profile=null,profileVehicle=null,referralDashboard=null,financeData=null,currentTab="home",pendingOffers=[],activeDeliveries=[],supportTickets=[],supportLoading=false,busy=false,gpsWatchId=null,lastLocationSentAt=0,currentPosition=null,toastTimer=null,offerPollTimer=null,offersLoading=false,seenOfferIds=readSeenOfferIds(),offersInitialized=false,audioContext=null,sessionRefreshTimer=null,requestedOfferId=new URLSearchParams(location.search).get("offer")||"",requestedOrderId=new URLSearchParams(location.search).get("order")||"";
 function readSeenOfferIds(){try{return new Set(JSON.parse(localStorage.getItem("speed_arrow_seen_offers")||"[]").filter(x=>typeof x==="string"))}catch{return new Set()}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function config(){return {url:SUPABASE_URL,anonKey:SUPABASE_PUBLIC_KEY}}
@@ -49,6 +49,7 @@ function persistRiderSession(session){
  accessToken=String(session?.accessToken||"");
  if(!accessToken)throw new Error("Supabase no devolvió un token de acceso.");
  sessionStorage.setItem("speed_arrow_rider_token",accessToken);
+ localStorage.setItem("speed_arrow_rider_access_token",accessToken);
  if(session?.refreshToken)localStorage.setItem("speed_arrow_rider_refresh_token",session.refreshToken);else localStorage.removeItem("speed_arrow_rider_refresh_token");
  if(session?.expiresAt)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expiresAt));else localStorage.removeItem("speed_arrow_rider_expires_at");
  adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
@@ -70,6 +71,7 @@ window.__saRestoreNativeSession=function(raw){
    if(restoredAccess.length>=30){
     accessToken=restoredAccess;
     sessionStorage.setItem("speed_arrow_rider_token",restoredAccess);
+    localStorage.setItem("speed_arrow_rider_access_token",restoredAccess);
     if(session.refresh_token)localStorage.setItem("speed_arrow_rider_refresh_token",String(session.refresh_token));else localStorage.removeItem("speed_arrow_rider_refresh_token");
     if(session.expires_at)localStorage.setItem("speed_arrow_rider_expires_at",String(session.expires_at));else localStorage.removeItem("speed_arrow_rider_expires_at");
     adapter=createDeliverySupabaseAdapter({config:config(),accessToken});
@@ -83,6 +85,7 @@ if(!nativeRestoreReady){nativeRestoreTimer=setTimeout(()=>{if(nativeRestoreReady
 function clearRiderSession(){
  accessToken="";
  sessionStorage.removeItem("speed_arrow_rider_token");
+ localStorage.removeItem("speed_arrow_rider_access_token");
  localStorage.removeItem("speed_arrow_rider_refresh_token");
  localStorage.removeItem("speed_arrow_rider_expires_at");
  if(sessionRefreshTimer!==null){clearInterval(sessionRefreshTimer);sessionRefreshTimer=null;}

@@ -1,6 +1,6 @@
-import {createDeliverySupabaseAdapter} from "./supabase-client.js?v=0.5.2";
-import {enableDeliveryPush} from "./push-client.js?v=0.5.2";
-import {mountRiderMap} from "./live-map.js?v=0.5.2";
+import {createDeliverySupabaseAdapter} from "./supabase-client.js?v=0.5.3";
+import {enableDeliveryPush} from "./push-client.js?v=0.5.3";
+import {mountRiderMap} from "./live-map.js?v=0.5.3";
 const SUPABASE_URL="https://vznwhugakgeqxruhjldn.supabase.co";
 const SUPABASE_PUBLIC_KEY="sb_publishable__Jp0lUwJYO1PMp0WVPZaqA_u4vPAFTJ";
 const STORE_KEY="jazbelx_delivery_master_02",root=document.querySelector("#riderPortal");
@@ -114,7 +114,7 @@ async function refreshRiderSession(force=false){
   if(!force&&(!expiresAt||expiresAt>Date.now()/1000+120))return false;
   const session=window.AndroidRider
    ?await requestNativeSessionRefresh(refreshToken)
-   :await createDeliverySupabaseAdapter({config:config(),accessToken:accessToken||"temporary-session-refresh-token-placeholder-000000000000000000"}).refreshSession(refreshToken);
+   :await createDeliverySupabaseAdapter({config:config(),accessToken}).refreshSession(refreshToken);
   persistRiderSession(session);
   return true;
  })().finally(()=>{sessionRefreshPromise=null});
@@ -332,7 +332,7 @@ async function init(){
   try{await refreshRiderSession(true);await loadProfile();scheduleSessionRefresh();return}
   catch(e){showSessionRecovery("No se pudo renovar la sesión: "+e.message+". Las credenciales se conservaron. Comprueba la conexión e inténtalo de nuevo.");return}
  }
- adapter=createDeliverySupabaseAdapter({config:c,accessToken:"temporary-registration-token-placeholder-000000000000000000000000000000"});
+ adapter=createDeliverySupabaseAdapter({config:c,accessToken});
  showLogin();
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(["SPEED_ARROW_OPEN_OFFER","SPEED_ARROW_PUSH_RECEIVED"].includes(event.data?.type)){const data=event.data.data||{};requestedOfferId=String(data.offerId||requestedOfferId||"");requestedOrderId=String(data.orderId||requestedOrderId||"");currentTab="deliveries";if(adapter&&profile)loadOffers(false).then(()=>renderPortal());}});

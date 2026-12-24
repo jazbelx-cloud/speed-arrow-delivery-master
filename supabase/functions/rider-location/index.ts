@@ -57,11 +57,11 @@ Deno.serve(async (req) => {
   const approvedIds = approved.map((r: {rider_id:string})=>r.rider_id)
   const names = new Map(approved.map((r: {rider_id:string,legal_name?:string})=>[r.rider_id,r.legal_name || 'Repartidor']))
   if (!approvedIds.length) return json({ locations:[], fetchedAt:new Date().toISOString(), freshnessSeconds:120 })
-  const cutoff = Date.now() - 120000
+  // Return the latest stored point for every approved rider, even when stale.
+  // The admin map must distinguish stale GPS from missing riders, not silently hide them.
   const { data:rows, error:readError } = await server.from('rider_live_locations')
     .select('rider_id,latitude,longitude,accuracy_meters,heading_degrees,speed_meters_per_second,captured_at,updated_at')
     .in('rider_id',approvedIds)
-    .gte('updated_at',new Date(cutoff).toISOString())
     .order('updated_at',{ascending:false}).limit(300)
   if (readError) return json({ error:'LOCATION_READ_FAILED' },500)
   const locations = (rows || []).map((row: Record<string,any>) => {

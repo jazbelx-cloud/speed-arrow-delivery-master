@@ -434,9 +434,22 @@ async function restorePersistentSession() {
     }
   }
 }
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && refreshToken && sessionExpiresAt - Date.now() < 5 * 60 * 1000) {
-    refreshSession().then(loadDashboard).catch((error) => showError("deliveryError", error));
+let merchantRestoreInFlight = false;
+async function resumeMerchantSession() {
+  if (merchantRestoreInFlight || !refreshToken) return;
+  merchantRestoreInFlight = true;
+  try {
+    if (!sessionToken || !sessionExpiresAt || sessionExpiresAt - Date.now() < 5 * 60 * 1000) await refreshSession();
+    if (!$("appView").hidden) await loadDashboard();
+    else await restorePersistentSession();
+  } catch (error) {
+    if (sessionToken && sessionExpiresAt > Date.now()) showError("deliveryError", error);
+    else showError("loginError", error);
+  } finally {
+    merchantRestoreInFlight = false;
   }
-});
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resumeMerchantSession(); });
+window.addEventListener("pageshow", () => resumeMerchantSession());
+window.addEventListener("online", () => resumeMerchantSession());
 restorePersistentSession();

@@ -77,14 +77,38 @@ jobs:
         working-directory: android
         run: gradle wrapper --gradle-version 8.13
 
+      - name: Validate Mapbox build secret
+        env:
+          SPEED_ARROW_MAPBOX_TOKEN: ${{ secrets.SPEED_ARROW_MAPBOX_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SPEED_ARROW_MAPBOX_TOKEN:-}" ]; then
+            echo "::error::SPEED_ARROW_MAPBOX_TOKEN is empty or unavailable to this workflow. Refusing to build an APK without maps."
+            exit 1
+          fi
+          case "$SPEED_ARROW_MAPBOX_TOKEN" in
+            pk.*) echo "Mapbox public token is present." ;;
+            *) echo "::error::SPEED_ARROW_MAPBOX_TOKEN must be a public Mapbox pk.* token."; exit 1 ;;
+          esac
+
       - name: Compile debug APK
         working-directory: android
         env:
           SPEED_ARROW_MAPBOX_TOKEN: ${{ secrets.SPEED_ARROW_MAPBOX_TOKEN }}
         run: ./gradlew --no-daemon clean assembleDebug
 
-      - name: Verify APK artifact
-        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify APK artifact and embedded Mapbox token
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BUILD_CONFIG="android/app/build/generated/source/buildConfig/debug/com/jazbelx/speedarrow/rider/BuildConfig.java"
+          test -s "$BUILD_CONFIG"
+          grep -Eq 'MAPBOX_PUBLIC_TOKEN = "pk\\.' "$BUILD_CONFIG" || {
+            echo "::error::The APK BuildConfig does not contain a public Mapbox token."
+            exit 1
+          }
+          echo "APK exists and contains the Mapbox public-token configuration."
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

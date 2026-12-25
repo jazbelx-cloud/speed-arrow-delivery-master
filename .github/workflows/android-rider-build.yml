@@ -94,7 +94,9 @@ jobs:
         working-directory: android
         env:
           SPEED_ARROW_MAPBOX_TOKEN: ${{ secrets.SPEED_ARROW_MAPBOX_TOKEN }}
-        run: ./gradlew --no-daemon clean assembleDebug
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon clean assembleDebug -PSPEED_ARROW_MAPBOX_TOKEN="$SPEED_ARROW_MAPBOX_TOKEN"
 
       - name: Verify APK artifact and embedded Mapbox token
         run: |

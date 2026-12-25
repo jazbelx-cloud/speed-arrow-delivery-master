@@ -1,5 +1,8 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("com.google.gms.google-services") }
-val riderMapboxToken = (System.getenv("SPEED_ARROW_MAPBOX_TOKEN") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+val riderMapboxToken = providers.gradleProperty("SPEED_ARROW_MAPBOX_TOKEN")
+ .orElse(providers.environmentVariable("SPEED_ARROW_MAPBOX_TOKEN"))
+ .getOrElse("")
+ .replace("\\", "\\\\").replace("\"", "\\\"")
 val repoRoot = rootProject.projectDir.parentFile
 
 android {

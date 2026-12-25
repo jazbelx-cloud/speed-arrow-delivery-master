@@ -57,17 +57,43 @@ class RiderLocationService : Service(), LocationListener {
         }
 
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        try {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+        var providerRegistered = false
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        // Register providers independently. A missing/disabled NETWORK_PROVIDER must
+        // never tear down a working GPS provider (and vice versa).
+        if (fineGranted && runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+            try {
                 locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10_000L, 0f, this)
+                providerRegistered = true
+            } catch (_: SecurityException) {
+                // Permission may have been revoked while the service was starting.
+            } catch (_: Exception) {
+                // Keep trying the independent network provider.
             }
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 0f, this)
-            watchNetwork()
-            worker.execute { flushQueue() }
-        } catch (_: SecurityException) {
+        }
+        if ((fineGranted || coarseGranted) &&
+            runCatching { locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
+            try {
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000L, 0f, this)
+                providerRegistered = true
+            } catch (_: SecurityException) {
+                // GPS may still be registered; do not stop it.
+            } catch (_: Exception) {
+                // Network location is optional on devices without this provider.
+            }
+        }
+
+        watchNetwork()
+        worker.execute { flushQueue() }
+        if (!providerRegistered) {
             stopSelf()
-        } catch (_: Exception) {
-            stopSelf()
+            return
         }
     }
 
